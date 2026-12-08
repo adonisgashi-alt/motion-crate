@@ -22,7 +22,7 @@
   header.className = "site-header";
   header.innerHTML = `
     <div class="wrap">
-      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i></span>${S.name}</a>
+      <a class="brand" href="./" aria-label="${S.name}, home" title="${S.name}"><span class="brand-mark" aria-hidden="true"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i></span></a>
       <nav class="nav" aria-label="Main">
         <a href="${S.repoUrl}" target="_blank" rel="noopener" aria-label="GitHub">${icons.github}<span class="hide-sm">GitHub</span></a>
         <button class="icon-btn" type="button" data-theme-icon aria-label="Toggle theme"></button>
