@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{name} · Copy-paste web animations</title>
+  <meta name="description" content="A free library of copy-paste web animations: loaders, text effects, buttons, micro-interactions, backgrounds and reveals. Plain HTML + CSS, with React and single-file exports. MIT licensed.">
+  <meta property="og:title" content="Copy-paste web animations">
+  <meta property="og:description" content="Loaders, text effects, buttons, backgrounds and more. Plain HTML + CSS, React export, MIT licensed.">
+  <meta name="theme-color" content="#0c0c0f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="home">
+  <main>
+    <section class="hero wrap">
+      <div class="eyebrow">Free · Open source · No dependencies</div>
+      <h1>Motion you can <em>copy</em> and paste.</h1>
+      <p class="lede">Loaders, text effects, buttons, micro-interactions, backgrounds and reveals. Each one is plain HTML and CSS you can drop into any project, with React and single-file exports one click away.</p>
+      <div class="hero-stats">
+        <div><b id="stat-count">0</b>animations</div>
+        <div><b id="stat-cats">0</b>categories</div>
+        <div><b>0 KB</b>runtime to install</div>
+        <div><b>MIT</b>use it anywhere</div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="toolbar">
+        <label class="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="sr-only">Search animations</span>
+          <input id="search" type="search" placeholder="Search: loading, button, typing, glow…" autocomplete="off">
+          <kbd>/</kbd>
+        </label>
+        <div class="tool-group">
+          <label for="color">Color</label>
+          <input id="color" class="swatch-input" type="color">
+          <button id="color-reset" class="btn btn-sm" type="button">Reset</button>
+        </div>
+        <div class="tool-group">
+          <label for="duration">Speed</label>
+          <input id="duration" type="range" min="0.25" max="3" step="0.25" value="1" aria-describedby="duration-out">
+          <output id="duration-out">1×</output>
+        </div>
+        <button id="motion-toggle" class="btn btn-sm" type="button"></button>
+      </div>
+      <div id="chips" class="chips" role="toolbar" aria-label="Categories"></div>
+      <div id="grid" class="grid" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <dialog id="detail" class="detail" aria-labelledby="d-name">
+    <div class="detail-inner">
+      <div class="detail-left">
+        <div class="detail-head">
+          <div>
+            <h2 id="d-name"></h2>
+            <p id="d-cat"></p>
+          </div>
+          <button id="d-close" class="icon-btn" type="button" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div id="d-stage" class="stage-host"></div>
+        <div class="controls">
+          <div class="control">
+            <label for="d-color">Color</label>
+            <input id="d-color" class="swatch-input" type="color">
+            <button id="d-replay" class="btn btn-sm" type="button" style="margin-left:auto">↻ Replay</button>
+          </div>
+          <div class="control">
+            <label for="d-duration">Duration</label>
+            <input id="d-duration" type="range" min="0.25" max="3" step="0.25" value="1">
+            <output id="d-duration-out">1×</output>
+          </div>
+        </div>
+        <div id="d-tags" class="tags"></div>
+      </div>
+      <div class="detail-right">
+        <div id="tabs" class="tabs" role="tablist" aria-label="Code format"></div>
+        <div class="code-wrap"><pre><code id="code"></code></pre></div>
+        <div class="code-actions">
+          <button id="d-copy" class="btn btn-primary btn-sm" type="button">Copy code</button>
+          <button id="d-download" class="btn btn-sm" type="button">Download</button>
+          <button id="d-link" class="btn btn-sm" type="button">Copy link</button>
+          <span id="code-file" class="hint"></span>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="animations.js"></script>
+  <script src="common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Donate · {name}</title>
+  <meta name="description" content="Keep the animation library free for everyone. Give once, back us monthly, or help in other ways.">
+  <meta name="theme-color" content="#0c0c0f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  </script>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="donate">
+  <main>
+    <section class="donate-hero wrap">
+      <div class="hero-loader" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="eyebrow">Support the project</div>
+      <h1>Keep the library free and growing.</h1>
+      <p>Everything here is free and MIT licensed, and it stays that way. Donations pay for hosting and buy the time to design new animations every month.</p>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2>Give once</h2>
+        <p class="sub">Pick an amount, then choose where to send it. Every platform below goes straight to the maintainers.</p>
+        <div class="give-once">
+          <div class="panel">
+            <strong>Choose an amount</strong>
+            <div class="amounts" id="amounts" role="group" aria-label="Amount"></div>
+            <label class="custom-amount">
+              <span>$</span>
+              <span class="sr-only">Custom amount</span>
+              <input id="custom-amount" type="number" min="1" step="1" placeholder="Other">
+            </label>
+            <p id="amount-note" style="color:var(--muted);font-size:14px;margin:16px 0 0"></p>
+          </div>
+          <div class="platforms" id="platforms"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2>Back us monthly</h2>
+        <p class="sub">Recurring support is what lets us plan. Cancel any time.</p>
+        <div class="tiers" id="tiers"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2>Where the money goes</h2>
+        <p class="sub">A rough split of how donations are spent.</p>
+        <div class="panel usage">
+          <div class="usage-row"><span>New animations</span><div class="usage-bar"><i style="width:60%"></i></div><span>60%</span></div>
+          <div class="usage-row"><span>Maintenance</span><div class="usage-bar"><i style="width:20%;animation-delay:.1s"></i></div><span>20%</span></div>
+          <div class="usage-row"><span>Hosting &amp; domain</span><div class="usage-bar"><i style="width:10%;animation-delay:.2s"></i></div><span>10%</span></div>
+          <div class="usage-row"><span>Docs &amp; tooling</span><div class="usage-bar"><i style="width:10%;animation-delay:.3s"></i></div><span>10%</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2>Thank you</h2>
+        <p class="sub">The people and companies keeping this going.</p>
+        <div class="wall" id="wall"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2>No money? Still helps.</h2>
+        <p class="sub">Most of what keeps an open-source project alive costs nothing.</p>
+        <div class="ways">
+          <a class="panel" id="way-star" target="_blank" rel="noopener" style="text-decoration:none"><div class="emoji">⭐</div><h3>Star the repo</h3><p>Stars are how other developers find us.</p></a>
+          <a class="panel" id="way-contribute" target="_blank" rel="noopener" style="text-decoration:none"><div class="emoji">🧩</div><h3>Contribute an animation</h3><p>Add one file entry and open a pull request.</p></a>
+          <div class="panel"><div class="emoji">📣</div><h3>Share it</h3><p>Post a favorite animation and link back to us.</p></div>
+          <a class="panel" id="way-issue" target="_blank" rel="noopener" style="text-decoration:none"><div class="emoji">💡</div><h3>Request an animation</h3><p>Tell us what you wish existed.</p></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section faq">
+      <div class="wrap">
+        <h2>Questions</h2>
+        <details><summary>Will the animations ever stop being free?</summary><p>No. Every animation is MIT licensed. Donations fund new work; they never unlock existing work.</p></details>
+        <details><summary>Is my donation tax-deductible?</summary><p>Usually not. We're an independent open-source project, not a registered charity. Check with your accountant if it matters to you.</p></details>
+        <details><summary>Can my company sponsor with an invoice?</summary><p id="faq-invoice">Yes. GitHub Sponsors and Open Collective both issue invoices.</p></details>
+        <details><summary>Can I cancel a monthly donation?</summary><p>Yes, any time, from the platform you donated through. There's nothing to cancel with us.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script src="donate.js"></script>
+</body>
+</html>
