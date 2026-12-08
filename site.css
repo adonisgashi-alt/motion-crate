@@ -80,11 +80,12 @@ h1, h2, h3 { font-family: var(--display); }
 
 /* ── Home: hero ───────────────────────────────────────────────────────── */
 .hero { display: grid; grid-template-columns: 1fr minmax(260px, 340px); gap: 40px; align-items: end; padding-top: 72px; padding-bottom: 56px; }
-.hero h1 { margin: 0; font-size: clamp(56px, 10vw, 148px); font-weight: 600; line-height: .86; letter-spacing: -.055em; }
+.hero h1 { grid-column: 1 / -1; margin: 0; font-size: clamp(28px, 8.2vw, 120px); font-weight: 600; line-height: .9; letter-spacing: -.055em; white-space: nowrap; }
+.hero-side { grid-column: 2; }
 .hero h1 span { color: var(--faint); }
 .hero-side { display: grid; gap: 18px; justify-items: start; padding-bottom: 8px; }
 .hero-side p { margin: 0; font-size: 15px; color: var(--muted); }
-@media (max-width: 760px) { .hero { grid-template-columns: 1fr; gap: 24px; padding-top: 48px; } }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; gap: 24px; padding-top: 48px; } .hero-side { grid-column: 1; } }
 
 /* ── Home: filters ────────────────────────────────────────────────────── */
 .filterbar {
