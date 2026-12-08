@@ -7,7 +7,7 @@
   const anim = ANIMS.find((a) => a.slug === qs.get("a"));
 
   if (!anim) {
-    $("#comp").innerHTML = `<div class="notfound"><h1>Animation not found</h1><p><a class="pill" href="index.html">← Back to all animations</a></p></div>`;
+    $("#comp").innerHTML = `<div class="notfound"><h1>Animation not found</h1><p><a class="pill" href="./">← Back to all animations</a></p></div>`;
     return;
   }
 
@@ -54,7 +54,7 @@
     .map((t) => `<span>${t}</span>`)
     .join("");
   $("#crumb-cat").textContent = cat.label;
-  $("#crumb-cat").href = `index.html?cat=${cat.id}`;
+  $("#crumb-cat").href = `./?cat=${cat.id}`;
   $('meta[name="description"]').content = `${anim.description} Tune it live, then copy the HTML, CSS or React.`;
 
   // ── Preview ────────────────────────────────────────────────────────────

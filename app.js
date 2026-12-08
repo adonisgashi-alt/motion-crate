@@ -118,7 +118,9 @@
     if (state.query) p.set("q", state.query);
     if (state.category !== "all") p.set("cat", state.category);
     const qs = p.toString();
-    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+    // On the live site, show "/" instead of "/index.html".
+    const path = location.protocol.startsWith("http") ? location.pathname.replace(/index\.html$/, "") : location.pathname;
+    history.replaceState(null, "", path + (qs ? "?" + qs : ""));
   }
 
   const p = new URLSearchParams(location.search);
@@ -127,4 +129,5 @@
   search.value = state.query;
   renderChips();
   render();
+  syncUrl();
 })();
