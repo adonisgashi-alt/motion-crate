@@ -24,7 +24,10 @@
       <a id="crumb-cat" href="index.html"></a>
     </nav>
     <header class="comp-head">
-      <h1 id="title"></h1>
+      <div>
+        <h1 id="title"></h1>
+        <div class="comp-meta" id="meta"></div>
+      </div>
       <p id="desc"></p>
     </header>
 
@@ -62,14 +65,14 @@
         </section>
 
         <section class="block">
-          <h2>Installation</h2>
+          <div class="block-head"><span class="num">§ 01</span><h2>Installation</h2></div>
           <p class="block-sub">Nothing to install. Paste the pieces below into your project, or download one self-contained file.</p>
           <div id="install" class="install"></div>
         </section>
 
         <section class="block">
           <div class="block-head">
-            <h2>Usage</h2>
+            <span class="num">§ 02</span><h2>Usage</h2>
             <div class="seg seg-sm" id="usage-seg" role="tablist" aria-label="Usage format">
               <button type="button" role="tab" data-usage="html">HTML</button>
               <button type="button" role="tab" data-usage="react">React</button>
@@ -85,13 +88,13 @@
         </section>
 
         <section class="block">
-          <h2>Props</h2>
+          <div class="block-head"><span class="num">§ 03</span><h2>Props</h2></div>
           <p class="block-sub">Every setting is a CSS variable on the root element, and a prop in the React version. Settings marked <em>markup</em> change the HTML itself, so they're built into the copied code.</p>
           <div class="table-wrap"><table class="props" id="props"></table></div>
         </section>
 
         <section class="block">
-          <h2 id="more-title">More</h2>
+          <div class="block-head"><span class="num">§ 04</span><h2 id="more-title">More</h2></div>
           <div class="more" id="more"></div>
         </section>
 

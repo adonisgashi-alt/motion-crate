@@ -49,6 +49,10 @@
   document.title = `${anim.name} · ${window.SITE.name}`;
   $("#title").textContent = anim.name;
   $("#desc").textContent = anim.description;
+  const num = (a) => String(ANIMS.indexOf(a) + 1).padStart(3, "0");
+  $("#meta").innerHTML = [`No. ${num(anim)}`, cat.label, anim.js ? "HTML · CSS · JS" : "HTML · CSS", `${params.length} parameters`]
+    .map((t) => `<span>${t}</span>`)
+    .join("");
   $("#crumb-cat").textContent = cat.label;
   $("#crumb-cat").href = `index.html?cat=${cat.id}`;
   $('meta[name="description"]').content = `${anim.description} Tune it live, then copy the HTML, CSS or React.`;
@@ -133,14 +137,14 @@
       steps
         .map(
           (s) => `<div class="install-row">
-            <span class="install-n">${s.n}</span>
+            <span class="install-n">${String(s.n).padStart(2, "0")}</span>
             <div><b>${s.title}</b><small>${Lib.esc(s.note)}</small></div>
             <button class="tool-btn wide" type="button" data-copy="${s.id}">${icons.copy}<span>Copy ${s.id.toUpperCase()}</span></button>
           </div>`
         )
         .join("") +
       `<div class="install-row install-alt">
-        <span class="install-n">or</span>
+        <span class="install-n">—</span>
         <div><b>Download a single file</b><small>HTML, CSS${anim.js ? " and JS" : ""} together, ready to open</small></div>
         <button class="tool-btn wide" type="button" id="download">${icons.down}<span>${anim.slug}.html</span></button>
       </div>`;
@@ -189,7 +193,7 @@
   // ── Related ────────────────────────────────────────────────────────────
   $("#more-title").textContent = `More ${cat.label.toLowerCase()}`;
   $("#more").innerHTML = ANIMS.filter((a) => a.category === anim.category && a !== anim)
-    .map((a) => `<a class="more-chip" href="component.html?a=${a.slug}">${a.name}</a>`)
+    .map((a) => `<a class="more-chip" href="component.html?a=${a.slug}"><span>${a.name}</span><small>${num(a)}</small></a>`)
     .join("");
   const idx = ANIMS.indexOf(anim);
   const prev = ANIMS[(idx - 1 + ANIMS.length) % ANIMS.length];

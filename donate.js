@@ -38,7 +38,7 @@
     .map((p) => {
       const href = D[p.key];
       return `<a class="platform" ${href ? `href="${href}" target="_blank" rel="noopener"` : 'aria-disabled="true"'}>
-        <span class="p-icon" aria-hidden="true">${p.icon}</span>
+        <span class="p-icon" aria-hidden="true">${String(platforms.indexOf(p) + 1).padStart(2, "0")}</span>
         <span><b>${p.name}</b><small>${href ? p.note : "Coming soon"}</small></span>
         <span class="arrow" aria-hidden="true">→</span>
       </a>`;

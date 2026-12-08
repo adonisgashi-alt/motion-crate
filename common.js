@@ -24,7 +24,7 @@
     <div class="wrap">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>${S.name}</a>
       <nav class="nav" aria-label="Main">
-        <a href="index.html" ${page === "home" ? 'aria-current="page"' : ""}>Browse</a>
+        <a href="index.html" ${page === "home" ? 'aria-current="page"' : ""}>Index</a>
         <a href="${S.repoUrl}" target="_blank" rel="noopener" aria-label="GitHub">${icons.github}<span class="hide-sm">GitHub</span></a>
         <button class="icon-btn" type="button" data-theme-icon aria-label="Toggle theme"></button>
         <a class="donate-link" href="donate.html" ${page === "donate" ? 'aria-current="page"' : ""}>Donate</a>
@@ -41,7 +41,7 @@
     <div class="wrap">
       <span>© ${new Date().getFullYear()} ${S.name} · MIT licensed</span>
       <nav aria-label="Footer">
-        <a href="index.html">Browse</a>
+        <a href="index.html">Index</a>
         <a href="donate.html">Donate</a>
         <a href="${S.repoUrl}" target="_blank" rel="noopener">Contribute</a>
       </nav>

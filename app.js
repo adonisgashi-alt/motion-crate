@@ -23,8 +23,7 @@
   );
 
   const sections = $("#sections");
-  const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>';
-  const chev = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  const num = (a) => String(ANIMS.indexOf(a) + 1).padStart(3, "0");
 
   function matches(a) {
     if (state.category !== "all" && a.category !== state.category) return false;
@@ -37,7 +36,11 @@
     const el = document.createElement("a");
     el.className = "card";
     el.href = `component.html?a=${a.slug}`;
-    el.innerHTML = `<div class="stage-host"></div><div class="card-meta"><h3>${a.name}</h3><span class="card-arrow" aria-hidden="true">${arrow}</span></div>`;
+    el.dataset.slug = a.slug;
+    el.innerHTML = `
+      <div class="card-top"><span>No. ${num(a)}</span><span>${a.js ? "HTML · CSS · JS" : "HTML · CSS"}</span></div>
+      <div class="stage-host"></div>
+      <div class="card-meta"><h3>${a.name}</h3><span class="card-arrow" aria-hidden="true">→</span></div>`;
     const host = $(".stage-host", el);
     Lib.mount(host, a, Lib.defaults(a), look());
     io.observe(host);
@@ -49,43 +52,35 @@
     sections.querySelectorAll(".stage-host").forEach((h) => h._cleanup?.());
     sections.innerHTML = "";
     const list = ANIMS.filter(matches);
-    $("#count").textContent = `${list.length} of ${ANIMS.length}`;
+    $("#count").textContent = `${String(list.length).padStart(3, "0")} / ${String(ANIMS.length).padStart(3, "0")}`;
     if (!list.length) {
       sections.innerHTML = `<p class="empty">Nothing matches “${Lib.esc(state.query)}”.</p>`;
       return;
     }
-    for (const c of CATS) {
+    CATS.forEach((c, ci) => {
       const items = list.filter((a) => a.category === c.id);
-      if (!items.length) continue;
+      if (!items.length) return;
       const sec = document.createElement("section");
       sec.className = "cat-section";
       sec.innerHTML = `
-        <div class="cat-head">
+        <header class="cat-head">
+          <span class="num">${String(ci + 1).padStart(2, "0")}</span>
           <h2>${c.label}</h2>
-          <div class="cat-nav">
-            <button class="nav-btn" type="button" data-dir="-1" aria-label="Scroll ${c.label} left">${chev("m15 18-6-6 6-6")}</button>
-            <button class="nav-btn" type="button" data-dir="1" aria-label="Scroll ${c.label} right">${chev("m9 18 6-6-6-6")}</button>
-          </div>
-        </div>
-        <div class="row"></div>`;
-      const row = $(".row", sec);
-      items.forEach((a) => row.append(card(a)));
-      const [prev, next] = sec.querySelectorAll(".nav-btn");
-      const sync = () => {
-        prev.disabled = row.scrollLeft < 4;
-        next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
-      };
-      [prev, next].forEach((b) => b.addEventListener("click", () => row.scrollBy({ left: +b.dataset.dir * row.clientWidth * 0.9, behavior: "smooth" })));
-      row.addEventListener("scroll", sync, { passive: true });
+          <span class="cat-count">${items.length} ${items.length === 1 ? "entry" : "entries"}</span>
+        </header>
+        <div class="grid"></div>`;
+      items.forEach((a) => $(".grid", sec).append(card(a)));
       sections.append(sec);
-      requestAnimationFrame(sync);
-    }
+    });
   }
 
   function renderChips() {
     const chips = $("#chips");
     chips.innerHTML = [{ id: "all", label: "All" }, ...CATS]
-      .map((c) => `<button class="chip" type="button" data-cat="${c.id}" aria-pressed="${state.category === c.id}">${c.label}</button>`)
+      .map((c) => {
+        const n = c.id === "all" ? ANIMS.length : ANIMS.filter((a) => a.category === c.id).length;
+        return `<button class="chip" type="button" data-cat="${c.id}" aria-pressed="${state.category === c.id}">${c.label}<sup>${n}</sup></button>`;
+      })
       .join("");
     chips.querySelectorAll(".chip").forEach((b) =>
       b.addEventListener("click", () => {
@@ -113,7 +108,7 @@
   window.addEventListener("themechange", () => {
     const l = look();
     sections.querySelectorAll(".card").forEach((el) => {
-      const a = ANIMS.find((x) => el.href.endsWith("=" + x.slug));
+      const a = ANIMS.find((x) => x.slug === el.dataset.slug);
       Lib.setVars($(".stage-host", el), a, Lib.defaults(a), l);
     });
   });
