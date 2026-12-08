@@ -1,4 +1,4 @@
-# Loopyard (working name)
+# Motion Crate
 
 A free, open-source library of **copy-paste web animations**: loaders, text effects, buttons, micro-interactions, backgrounds and reveals.
 
@@ -32,7 +32,7 @@ npx serve .
 | `app.js` | Gallery, search, previews, code export |
 | `donate.js` | Donate page rendering |
 
-To rename the project, change `name` in `config.js`.
+The live site is planned for [motioncrate.dev](https://motioncrate.dev). To rename the project, change `name` in `config.js`.
 
 ## License
 

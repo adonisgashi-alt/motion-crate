@@ -1,8 +1,8 @@
 // Site-wide settings. Rename the project or wire up donation links here — nothing else needs to change.
 window.SITE = {
-  name: "Loopyard",
+  name: "Motion Crate",
   tagline: "Copy-paste animations for the web. Loaders, text effects, buttons, backgrounds and more.",
-  repoUrl: "https://github.com/YOUR-USERNAME/YOUR-REPO",
+  repoUrl: "https://github.com/YOUR-USERNAME/motion-crate",
 
   // Donation links. Leave a value as "" and its button shows "Coming soon" instead of a broken link.
   donate: {
