@@ -33,6 +33,7 @@
   const WEIGHT = [opt("regular", "Regular", "400"), opt("medium", "Medium", "500"), opt("bold", "Bold", "700")];
 
   window.CATEGORIES = [
+    { id: "ai", label: "AI & voice" },
     { id: "loaders", label: "Loaders" },
     { id: "text", label: "Text effects" },
     { id: "buttons", label: "Buttons & hover" },

@@ -45,8 +45,15 @@ const dot = (x, y, r) => {
   ctx.arc(x, y, Math.max(0.1, r), 0, TAU);
   ctx.fill();
 };
-let S, W = 0, dpr = 1, key = "", clock = 0, pace = 1, last = 0, readAt = -1e9;
+let S, W = 0, H = 0, dpr = 1, key = "", clock = 0, pace = 1, last = 0, readAt = -1e9;
 let mode, prev, blend = 1, raf, painted = false;
+// A color as [r, g, b], and back to a CSS color with some opacity.
+const rgb = (c) => {
+  ctx.fillStyle = c;
+  const v = String(ctx.fillStyle);
+  return v[0] === "#" ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)) : v.match(/[\d.]+/g).slice(0, 3).map(Number);
+};
+const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + clamp(a) + ")";
 // Blend a per-mode value from the previous mode into the current one.
 const mix = (f) => (blend >= 1 ? f(mode) : lerp(f(prev), f(mode), smooth(blend)));
 `;
@@ -67,10 +74,13 @@ function frame(now) {
       blend = prev === mode ? 1 : 0;
     }
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (S.size !== W || canvas.width !== Math.round(S.size * dpr)) {
-      W = S.size;
-      canvas.style.width = canvas.style.height = W + "px";
-      canvas.width = canvas.height = Math.round(W * dpr);
+    const h = S.height || S.size;
+    if (S.size !== W || h !== H || canvas.width !== Math.round(S.size * dpr)) {
+      (W = S.size), (H = h);
+      canvas.style.width = W + "px";
+      canvas.style.height = H + "px";
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
       painted = false;
     }
   }
@@ -81,7 +91,8 @@ function frame(now) {
   clock += step;
   blend = Math.min(1, blend + dt / 0.7);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, W);
+  ctx.clearRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "source-over";
   ctx.fillStyle = ctx.strokeStyle = word("--c", "#e4e4e7");
   ctx.globalAlpha = 1;
   draw(clock, step);
@@ -97,9 +108,9 @@ return () => {
     category: "loaders",
     canvas: true,
     html: () => `<div class="${o.cls}" role="status" aria-label="${o.label || "Loading"}"></div>`,
-    css: css(o.cls, o.size),
+    css: o.css || css(o.cls, o.size),
     ...o,
-    params: [MODE(o.modes, o.modeDesc), SIZE(o.size), ...o.params],
+    params: [MODE(o.modes, o.modeDesc), o.sizeParam || SIZE(o.size), ...o.params],
     js: ENGINE_HEAD + "\n" + o.body.trim() + "\n" + ENGINE_TAIL,
   });
 
@@ -864,4 +875,5 @@ function draw(t, dt) {
 
   // New canvas loaders lead the Loaders category.
   window.ANIMATIONS.splice(0, 0, ...LOADERS);
+  window.CanvasLoader = { loader, R, SEG, opt, SIZE };
 })();
