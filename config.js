@@ -2,7 +2,7 @@
 window.SITE = {
   name: "Motion Crate",
   tagline: "Copy-paste animations for the web. Loaders, text effects, buttons, backgrounds and more.",
-  repoUrl: "https://github.com/YOUR-USERNAME/motion-crate",
+  repoUrl: "https://github.com/adonisgashi-alt/motion-crate",
 
   // Donation links. Leave a value as "" and its button shows "Coming soon" instead of a broken link.
   donate: {
