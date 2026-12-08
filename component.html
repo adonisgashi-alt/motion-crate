@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{name}</title>
+  <meta name="description" content="Tune it live, then copy the HTML, CSS or React. Free and MIT licensed.">
+  <meta name="theme-color" content="#f5f5f5">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Epilogue:ital,wght@0,100..900;1,100..900&family=Hubot+Sans:ital,wght@0,200..900;1,200..900&display=swap">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="component">
+  <main class="wrap comp" id="comp">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="index.html"><span aria-hidden="true">←</span> All animations</a>
+      <span aria-hidden="true">/</span>
+      <a id="crumb-cat" href="index.html"></a>
+    </nav>
+    <header class="comp-head">
+      <h1 id="title"></h1>
+      <p id="desc"></p>
+    </header>
+
+    <div class="comp-grid">
+      <div class="comp-main">
+        <section class="viewer" id="viewer" aria-label="Preview">
+          <div class="viewer-bar">
+            <div class="seg" role="tablist" aria-label="View">
+              <button type="button" role="tab" data-view="preview" aria-selected="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Preview
+              </button>
+              <button type="button" role="tab" data-view="code" aria-selected="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>Code
+              </button>
+            </div>
+            <div class="viewer-actions">
+              <button id="replay" class="tool-btn" type="button" aria-label="Replay" title="Replay">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+              <button id="copy-main" class="tool-btn wide" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy snippet</span>
+              </button>
+              <button id="fullscreen" class="tool-btn" type="button" aria-label="Fullscreen" title="Fullscreen">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="viewer-body">
+            <div id="stage" class="stage-host"></div>
+            <div id="codeview" class="codeview" hidden>
+              <div id="code-tabs" class="code-tabs" role="tablist" aria-label="Format"></div>
+              <pre><code id="code"></code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="block">
+          <h2>Installation</h2>
+          <p class="block-sub">Nothing to install. Paste the pieces below into your project, or download one self-contained file.</p>
+          <div id="install" class="install"></div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>Usage</h2>
+            <div class="seg seg-sm" id="usage-seg" role="tablist" aria-label="Usage format">
+              <button type="button" role="tab" data-usage="html">HTML</button>
+              <button type="button" role="tab" data-usage="react">React</button>
+            </div>
+          </div>
+          <p class="block-sub">Updates live with the parameters you set.</p>
+          <div class="codebox">
+            <pre><code id="usage"></code></pre>
+            <button id="copy-usage" class="tool-btn" type="button" aria-label="Copy usage">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+            </button>
+          </div>
+        </section>
+
+        <section class="block">
+          <h2>Props</h2>
+          <p class="block-sub">Every setting is a CSS variable on the root element, and a prop in the React version. Settings marked <em>markup</em> change the HTML itself, so they're built into the copied code.</p>
+          <div class="table-wrap"><table class="props" id="props"></table></div>
+        </section>
+
+        <section class="block">
+          <h2 id="more-title">More</h2>
+          <div class="more" id="more"></div>
+        </section>
+
+        <nav class="pager" id="pager" aria-label="Other animations"></nav>
+      </div>
+
+      <aside class="params" aria-label="Parameters">
+        <div class="params-head">
+          <span>Parameters</span>
+          <button id="reset" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset
+          </button>
+        </div>
+        <div class="params-body" id="params-body"></div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="animations.js"></script>
+  <script src="lib.js"></script>
+  <script src="common.js"></script>
+  <script src="component.js"></script>
+</body>
+</html>
