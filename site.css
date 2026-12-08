@@ -75,7 +75,7 @@ a { color: inherit; }
 }
 .nav a:hover, .icon-btn:hover { color: var(--fg); background: var(--raised); }
 .nav a[aria-current="page"] { color: var(--fg); }
-.nav .donate-link { color: var(--bg); background: var(--fg); font-weight: 500; height: 32px; }
+.nav .donate-link, .nav .donate-link[aria-current] { color: var(--bg); background: var(--fg); font-weight: 500; height: 32px; }
 .nav .donate-link:hover { color: var(--bg); background: var(--fg); opacity: .85; }
 .icon-btn { width: 36px; padding: 0; justify-content: center; }
 .icon-btn svg { width: 18px; height: 18px; }
