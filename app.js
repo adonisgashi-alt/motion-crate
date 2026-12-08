@@ -55,10 +55,12 @@
     (entries) => entries.forEach((e) => e.target.classList.toggle("paused", !e.isIntersecting || motionPaused)),
     { rootMargin: "100px" }
   );
-  let motionPaused = reducedMotion;
+  const motionPaused = reducedMotion;
 
-  // ── Grid ────────────────────────────────────────────────────────────────
-  const grid = $("#grid");
+  // ── Category rows ──────────────────────────────────────────────────────
+  const sections = $("#sections");
+  const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+  const chev = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 
   function matches(a) {
     if (state.category !== "all" && a.category !== state.category) return false;
@@ -67,32 +69,56 @@
     return state.query.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
   }
 
+  function card(a) {
+    const el = document.createElement("button");
+    el.className = "card";
+    el.type = "button";
+    el.setAttribute("aria-label", `${a.name}, open code`);
+    el.innerHTML = `<div class="stage-host"></div><div class="card-meta"><h3>${a.name}</h3><span class="card-arrow" aria-hidden="true">${arrow}</span></div>`;
+    const host = $(".stage-host", el);
+    mountPreview(host, a);
+    io.observe(host);
+    el.addEventListener("click", () => openDetail(a.slug));
+    return el;
+  }
+
   function renderGrid() {
     io.disconnect();
-    grid.querySelectorAll(".stage-host").forEach((h) => h._cleanup?.());
+    sections.querySelectorAll(".stage-host").forEach((h) => h._cleanup?.());
+    sections.innerHTML = "";
     const list = ANIMS.filter(matches);
-    grid.innerHTML = "";
+    $("#count").textContent = `${list.length} of ${ANIMS.length}`;
     if (!list.length) {
-      grid.innerHTML = `<p class="empty">Nothing matches “${escapeHtml(state.query)}”. Try “loading”, “button” or “text”.</p>`;
+      sections.innerHTML = `<p class="empty">Nothing matches “${escapeHtml(state.query)}”.</p>`;
       return;
     }
-    for (const a of list) {
-      const card = document.createElement("button");
-      card.className = "card";
-      card.type = "button";
-      card.setAttribute("aria-label", `${a.name}, open code`);
-      card.innerHTML = `
-        <div class="stage-host"></div>
-        <div class="card-meta">
-          <h3>${a.name}</h3>
-          ${a.js ? '<span class="badge-js" title="Uses a few lines of JavaScript">JS</span>' : ""}
-          <span class="cat">${catLabel[a.category]}</span>
-        </div>`;
-      const host = $(".stage-host", card);
-      mountPreview(host, a);
-      io.observe(host);
-      card.addEventListener("click", () => openDetail(a.slug));
-      grid.append(card);
+    for (const c of CATS) {
+      const items = list.filter((a) => a.category === c.id);
+      if (!items.length) continue;
+      const sec = document.createElement("section");
+      sec.className = "cat-section";
+      sec.innerHTML = `
+        <div class="cat-head">
+          <h2>${c.label}</h2>
+          <div class="cat-nav">
+            <button class="nav-btn" type="button" data-dir="-1" aria-label="Scroll ${c.label} left">${chev("m15 18-6-6 6-6")}</button>
+            <button class="nav-btn" type="button" data-dir="1" aria-label="Scroll ${c.label} right">${chev("m9 18 6-6-6-6")}</button>
+          </div>
+        </div>
+        <div class="row"></div>`;
+      const row = $(".row", sec);
+      items.forEach((a) => row.append(card(a)));
+      const sync = () => {
+        const [prev, next] = sec.querySelectorAll(".nav-btn");
+        prev.disabled = row.scrollLeft < 4;
+        next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+      };
+      sec.querySelectorAll(".nav-btn").forEach((b) =>
+        b.addEventListener("click", () => row.scrollBy({ left: +b.dataset.dir * row.clientWidth * 0.9, behavior: "smooth" }))
+      );
+      row.addEventListener("scroll", sync, { passive: true });
+      sections.append(sec);
+      requestAnimationFrame(sync);
     }
   }
 
@@ -100,10 +126,7 @@
     const chips = $("#chips");
     const all = [{ id: "all", label: "All" }, ...CATS];
     chips.innerHTML = all
-      .map((c) => {
-        const n = c.id === "all" ? ANIMS.length : ANIMS.filter((a) => a.category === c.id).length;
-        return `<button class="chip" type="button" data-cat="${c.id}" aria-pressed="${state.category === c.id}">${c.label}<span>${n}</span></button>`;
-      })
+      .map((c) => `<button class="chip" type="button" data-cat="${c.id}" aria-pressed="${state.category === c.id}">${c.label}</button>`)
       .join("");
     chips.querySelectorAll(".chip").forEach((b) =>
       b.addEventListener("click", () => {
@@ -336,35 +359,8 @@ ${a.js ? `<script>\n${vanillaJs(a)}</script>\n` : ""}</body>
     }
   });
 
-  const colorInput = $("#color");
-  colorInput.value = toHex(currentColor());
-  colorInput.addEventListener("input", () => {
-    state.color = colorInput.value;
-    grid.querySelectorAll(".stage-host").forEach((h) => applyVars(h));
-  });
-  $("#color-reset").addEventListener("click", () => {
-    state.color = null;
-    colorInput.value = toHex(currentColor());
-    grid.querySelectorAll(".stage-host").forEach((h) => applyVars(h));
-  });
-  $("#duration").addEventListener("input", (e) => {
-    state.duration = +e.target.value;
-    $("#duration-out").textContent = `${state.duration}×`;
-    grid.querySelectorAll(".stage-host").forEach((h) => applyVars(h));
-  });
-
-  const motionBtn = $("#motion-toggle");
-  const syncMotionBtn = () => (motionBtn.textContent = motionPaused ? "▶ Play all" : "❚❚ Pause all");
-  motionBtn.addEventListener("click", () => {
-    motionPaused = !motionPaused;
-    syncMotionBtn();
-    renderGrid();
-  });
-  syncMotionBtn();
-
   window.addEventListener("themechange", () => {
-    if (!state.color) colorInput.value = toHex(currentColor());
-    grid.querySelectorAll(".stage-host").forEach((h) => applyVars(h));
+    sections.querySelectorAll(".stage-host").forEach((h) => applyVars(h));
     if (dlg.open) {
       applyVars($("#d-stage"), local.color || currentColor(), local.duration);
       renderCode();
@@ -393,8 +389,6 @@ ${a.js ? `<script>\n${vanillaJs(a)}</script>\n` : ""}</body>
     else if (dlg.open) dlg.close();
   });
 
-  $("#stat-count").textContent = ANIMS.length;
-  $("#stat-cats").textContent = CATS.length;
   fromUrl();
   renderChips();
   renderGrid();

@@ -27,7 +27,7 @@
         <a href="index.html" ${page === "home" ? 'aria-current="page"' : ""}>Browse</a>
         <a href="${S.repoUrl}" target="_blank" rel="noopener" aria-label="GitHub">${icons.github}<span class="hide-sm">GitHub</span></a>
         <button class="icon-btn" type="button" data-theme-icon aria-label="Toggle theme"></button>
-        <a class="donate-link" href="donate.html" ${page === "donate" ? 'aria-current="page"' : ""}>♥ Donate</a>
+        <a class="donate-link" href="donate.html" ${page === "donate" ? 'aria-current="page"' : ""}>Donate</a>
       </nav>
     </div>`;
   document.body.prepend(header);
@@ -39,7 +39,7 @@
   footer.className = "site-footer";
   footer.innerHTML = `
     <div class="wrap">
-      <span>© ${new Date().getFullYear()} ${S.name}. Every animation is MIT licensed: use it anywhere, commercial included.</span>
+      <span>© ${new Date().getFullYear()} ${S.name} · MIT licensed</span>
       <nav aria-label="Footer">
         <a href="index.html">Browse</a>
         <a href="donate.html">Donate</a>

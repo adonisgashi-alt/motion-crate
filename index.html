@@ -7,7 +7,7 @@
   <meta name="description" content="A free library of copy-paste web animations: loaders, text effects, buttons, micro-interactions, backgrounds and reveals. Plain HTML + CSS, with React and single-file exports. MIT licensed.">
   <meta property="og:title" content="Copy-paste web animations">
   <meta property="og:description" content="Loaders, text effects, buttons, backgrounds and more. Plain HTML + CSS, React export, MIT licensed.">
-  <meta name="theme-color" content="#0c0c0f">
+  <meta name="theme-color" content="#f5f5f5">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <script>
     document.documentElement.dataset.theme =
@@ -18,39 +18,22 @@
 <body data-page="home">
   <main>
     <section class="hero wrap">
-      <div class="eyebrow">Free · Open source · No dependencies</div>
-      <h1>Motion you can <em>copy</em> and paste.</h1>
-      <p class="lede">Loaders, text effects, buttons, micro-interactions, backgrounds and reveals. Each one is plain HTML and CSS you can drop into any project, with React and single-file exports one click away.</p>
-      <div class="hero-stats">
-        <div><b id="stat-count">0</b>animations</div>
-        <div><b id="stat-cats">0</b>categories</div>
-        <div><b>0 KB</b>runtime to install</div>
-        <div><b>MIT</b>use it anywhere</div>
-      </div>
+      <a class="pill" href="donate.html">Become a sponsor <span aria-hidden="true">→</span></a>
+      <h1>Animations you can copy and paste.</h1>
+      <p class="lede">Dependency-free loaders, text effects, buttons and more. Tune the color and speed, then copy the HTML, CSS or React.</p>
     </section>
 
     <div class="wrap">
-      <div class="toolbar">
+      <div class="filterbar">
+        <div id="chips" class="chips" role="toolbar" aria-label="Categories"></div>
         <label class="search">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <span class="sr-only">Search animations</span>
-          <input id="search" type="search" placeholder="Search: loading, button, typing, glow…" autocomplete="off">
-          <kbd>/</kbd>
+          <input id="search" type="search" placeholder="Search" autocomplete="off">
         </label>
-        <div class="tool-group">
-          <label for="color">Color</label>
-          <input id="color" class="swatch-input" type="color">
-          <button id="color-reset" class="btn btn-sm" type="button">Reset</button>
-        </div>
-        <div class="tool-group">
-          <label for="duration">Speed</label>
-          <input id="duration" type="range" min="0.25" max="3" step="0.25" value="1" aria-describedby="duration-out">
-          <output id="duration-out">1×</output>
-        </div>
-        <button id="motion-toggle" class="btn btn-sm" type="button"></button>
+        <span id="count" class="count"></span>
       </div>
-      <div id="chips" class="chips" role="toolbar" aria-label="Categories"></div>
-      <div id="grid" class="grid" aria-live="polite"></div>
+      <div id="sections" aria-live="polite"></div>
+      <div class="end-cta"><a class="pill" href="donate.html">Become a sponsor <span aria-hidden="true">→</span></a></div>
     </div>
   </main>
 
