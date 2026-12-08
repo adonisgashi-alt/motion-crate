@@ -49,9 +49,12 @@ h1, h2, h3 { font-family: var(--display); }
 .site-header { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid var(--line); }
 .site-header .wrap { display: flex; align-items: stretch; height: 52px; }
 .brand { display: flex; align-items: center; gap: 10px; padding-right: 20px; font: 700 13px/1 var(--display); letter-spacing: .12em; text-transform: uppercase; text-decoration: none; }
-.brand-mark { position: relative; width: 14px; height: 14px; border: 1.5px solid var(--fg); }
-.brand-mark::after { content: ""; position: absolute; inset: 2.5px; background: var(--fg); animation: brand-pulse 2.4s var(--ease) infinite; }
-@keyframes brand-pulse { 0%, 100% { scale: 1; } 50% { scale: .35; } }
+/* Logo: a crate of nine dots. Still until hovered, then a wave rolls corner to corner. */
+.brand-mark { display: grid; grid-template-columns: repeat(3, 4px); gap: 2px; padding: 2px; border: 1.5px solid var(--fg); }
+.brand-mark i { width: 4px; height: 4px; background: var(--fg); transition: border-radius .3s var(--ease); }
+.brand:hover .brand-mark i, .brand:focus-visible .brand-mark i { border-radius: 50%; animation: brand-wave 1.1s var(--ease) infinite; animation-delay: calc(var(--n) * 90ms); }
+@keyframes brand-wave { 0%, 60%, 100% { scale: 1; opacity: 1; } 25% { scale: .3; opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .brand:hover .brand-mark i { animation: none; } }
 .nav { display: flex; align-items: stretch; margin-left: auto; }
 .nav a, .icon-btn {
   display: inline-flex; align-items: center; gap: 6px; padding: 0 16px;
