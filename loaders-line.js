@@ -145,145 +145,29 @@ function draw(t, dt) {
 }`,
     }),
 
-    // ── Contour ────────────────────────────────────────────────────────
-    loader({
-      slug: "contour",
-      name: "Contour",
-      description: "A stack of thin rings that sculpt a shape in 3D, like a topographic model. Sphere, hourglass, wave, sway and vase.",
-      tags: ["3d", "rings", "contour", "lines", "canvas", "sculpture"],
-      cls: "am-contour",
-      size: 144,
-      modes: [["sphere", "Sphere"], ["hourglass", "Hourglass"], ["wave", "Wave"], ["sway", "Sway"], ["vase", "Vase"]],
-      modeDesc: "The shape the rings make. Switching sculpts one shape into the next.",
-      params: [
-        R("rings", "Rings", 6, 40, 1, 18, "", "Number of stacked rings."),
-        R("stroke", "Line width", 0.4, 3, 0.05, 1, "px", "Thickness of each ring."),
-        R("tilt", "Tilt", 5, 80, 1, 28, "deg", "How far the stack leans toward you."),
-        R("back", "Back opacity", 0, 1, 0.01, 0.22, "", "How visible the far half of each ring is."),
-      ],
-      body: `
-function read() {
-  return {
-    size: num("--size", 144), mode: word("--mode", "sphere"), rings: Math.round(num("--rings", 18)), stroke: num("--stroke", 1),
-    tilt: num("--tilt", 28), back: num("--back", 0.22),
-  };
-}
-// Per ring and mode: [radius, sideways shift], y from -1 (top) to 1 (bottom).
-function ring(m, y, t) {
-  const round = Math.sqrt(Math.max(0, 1 - y * y));
-  switch (m) {
-    case "hourglass":
-      return [0.22 + 0.72 * y * y + 0.04 * Math.sin(TAU * t * 0.4), 0];
-    case "wave":
-      return [round * (0.78 + 0.22 * Math.sin(6 * y - TAU * t * 0.55)), 0];
-    case "sway":
-      return [round * 0.8, 0.22 * Math.sin(TAU * t * 0.35 + y * 2.6)];
-    case "vase":
-      return [0.5 + 0.32 * Math.sin(y * 2.6 + TAU * t * 0.25), 0];
-    default:
-      return [round * (0.97 + 0.03 * Math.sin(TAU * t * 0.4)), 0];
-  }
-}
-function draw(t) {
-  const c = W / 2, tilt = ((S.tilt + 4 * Math.sin(TAU * t * 0.12)) * Math.PI) / 180, e = smooth(blend);
-  const ct = Math.cos(tilt), st = Math.sin(tilt), rad = (W / 2 - 4) / (1 + st * 0.2), n = S.rings;
-  ctx.lineWidth = S.stroke;
-  for (let j = 0; j < n; j++) {
-    const y = -1 + (2 * (j + 0.5)) / n;
-    let v = ring(mode, y, t);
-    if (blend < 1) {
-      const a = ring(prev, y, t);
-      v = [lerp(a[0], v[0], e), lerp(a[1], v[1], e)];
-    }
-    if (v[0] <= 0.01) continue;
-    const cx = c + v[1] * rad, cy = c + y * rad * ct * 0.92, rx = v[0] * rad * 0.92, ry = rx * st;
-    ctx.globalAlpha = S.back;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, Math.max(0.1, ry), 0, Math.PI, TAU);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, Math.max(0.1, ry), 0, 0, Math.PI);
-    ctx.stroke();
-  }
-}`,
-    }),
-
-    // ── Portal ─────────────────────────────────────────────────────────
-    loader({
-      slug: "portal",
-      name: "Portal",
-      description: "An endless tunnel of rings flowing out from the middle. Round, square, twisting into a spiral, or breathing slowly.",
-      tags: ["tunnel", "rings", "depth", "hypnotic", "canvas"],
-      cls: "am-portal",
-      size: 144,
-      modes: [["tunnel", "Tunnel"], ["square", "Square"], ["twist", "Twist"], ["breathe", "Breathe"], ["inward", "Inward"]],
-      modeDesc: "The shape and flow of the tunnel. Switching glides from one into the next.",
-      params: [
-        R("rings", "Rings", 4, 24, 1, 11, "", "Rings visible at once."),
-        R("stroke", "Line width", 0.4, 3, 0.05, 1.1, "px", "Thickness of the nearest ring."),
-        R("depth", "Depth", 1, 4, 0.05, 2.2, "", "How strongly rings speed up as they come closer."),
-        R("corner", "Square corners", 0, 0.5, 0.01, 0.18, "", "Corner rounding in square and twist modes."),
-      ],
-      body: `
-function read() {
-  return {
-    size: num("--size", 144), mode: word("--mode", "tunnel"), rings: Math.round(num("--rings", 11)), stroke: num("--stroke", 1.1),
-    depth: num("--depth", 2.2), corner: num("--corner", 0.18),
-  };
-}
-let flow = 0;
-// Per mode: [squareness, twist per ring, speed, size wobble]
-const LOOK = { tunnel: [0, 0, 0.2, 0], square: [1, 0, 0.2, 0], twist: [1, 0.9, 0.16, 0], breathe: [0, 0, 0.06, 1], inward: [0, 0, -0.2, 0] };
-function draw(t, dt) {
-  const v = [0, 1, 2, 3].map((k) => mix((m) => (LOOK[m] || LOOK.tunnel)[k]));
-  flow += dt * v[2];
-  const c = W / 2, big = W / 2 - S.stroke - 1, n = S.rings;
-  for (let i = 0; i < n; i++) {
-    const z = fract(i / n + flow), s = z ** S.depth * (1 + v[3] * 0.08 * Math.sin(TAU * t * 0.4 - i));
-    const r = big * s;
-    if (r < 0.5) continue;
-    ctx.globalAlpha = Math.sin(Math.PI * z) ** 0.8;
-    ctx.lineWidth = S.stroke * (0.35 + 0.65 * z);
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.rotate(v[1] * z * TAU * 0.25);
-    ctx.beginPath();
-    if (v[0] < 0.01) ctx.arc(0, 0, r, 0, TAU);
-    else {
-      const half = r * lerp(1, 0.86, v[0]);
-      ctx.roundRect(-half, -half, half * 2, half * 2, lerp(half, half * S.corner, v[0]));
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-}`,
-    }),
-
     // ── Pendulum Wave ──────────────────────────────────────────────────
     loader({
       slug: "pendulum-wave",
       name: "Pendulum Wave",
-      description: "A row of pendulums, each a little faster than the last, drifting in and out of patterns. Also a snake, a sway and a cradle.",
+      description: "A row of swinging weights, each a little faster than the last, drifting in and out of patterns. Also a snake, a sway and a cradle.",
       tags: ["pendulum", "physics", "wave", "swing", "canvas", "elegant"],
       cls: "am-pendulum",
       size: 176,
-      css: wide("am-pendulum", 176, 120),
+      css: wide("am-pendulum", 176, 80),
       sizeParam: R("size", "Width", 100, 360, 2, 176, "px", "Width of the row."),
       modes: [["wave", "Wave"], ["snake", "Snake"], ["sway", "Sway"], ["cradle", "Cradle"]],
       modeDesc: "How the pendulums swing. Switching eases them into the new rhythm.",
       params: [
-        R("height", "Height", 60, 240, 2, 120, "px", "Height of the frame."),
+        R("height", "Height", 40, 240, 2, 80, "px", "Height of the frame. Taller makes a flatter swing."),
         R("count", "Pendulums", 5, 24, 1, 13, "", "Number of pendulums."),
         R("bob", "Bob size", 2, 12, 0.5, 5, "px", "Diameter of each weight."),
         R("swing", "Swing", 5, 40, 1, 16, "deg", "How far each pendulum swings."),
-        R("string", "String opacity", 0, 1, 0.01, 0.25, "", "How visible the strings are."),
       ],
       body: `
 function read() {
   return {
-    size: num("--size", 176), height: num("--height", 120), mode: word("--mode", "wave"), count: Math.round(num("--count", 13)),
-    bob: num("--bob", 5), swing: num("--swing", 16), string: num("--string", 0.25),
+    size: num("--size", 176), height: num("--height", 80), mode: word("--mode", "wave"), count: Math.round(num("--count", 13)),
+    bob: num("--bob", 5), swing: num("--swing", 16),
   };
 }
 // Angle of one pendulum in a mode, from -1 to 1 of the full swing.
@@ -304,85 +188,15 @@ function angle(m, i, n, t) {
 function draw(t) {
   const top = 3, len = H - top - S.bob - 3, amp = (S.swing * Math.PI) / 180;
   const n = S.count, pad = Math.min(W / 3, S.bob / 2 + 2 + len * Math.sin(amp)), gap = n > 1 ? (W - pad * 2) / (n - 1) : 0;
-  ctx.lineWidth = 1;
-  ctx.globalAlpha = S.string * 1.4;
-  ctx.beginPath();
-  ctx.moveTo(pad - 4, top);
-  ctx.lineTo(W - pad + 4, top);
-  ctx.stroke();
+  // Only the weights are drawn; each still swings on the arc of its unseen string, centered in the frame.
+  const lift = ((1 - Math.cos(amp)) * len) / 2;
   for (let i = 0; i < n; i++) {
     const a = amp * mix((m) => angle(m, i, n, t)), x0 = pad + i * gap;
-    const x = x0 + Math.sin(a) * len, y = top + Math.cos(a) * len;
-    ctx.globalAlpha = S.string;
-    ctx.beginPath();
-    ctx.moveTo(x0, top);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    dot(x, y, S.bob / 2);
+    dot(x0 + Math.sin(a) * len, H / 2 + lift - (1 - Math.cos(a)) * len, S.bob / 2);
   }
 }`,
     }),
 
-    // ── Silk ───────────────────────────────────────────────────────────
-    loader({
-      slug: "silk",
-      name: "Silk",
-      description: "Fine threads lying side by side, lifted by a slow current. They drift, ripple, fold over and breathe like fabric.",
-      tags: ["lines", "silk", "fabric", "flow", "canvas", "elegant"],
-      cls: "am-silk",
-      size: 200,
-      css: wide("am-silk", 200, 112),
-      sizeParam: R("size", "Width", 100, 400, 2, 200, "px", "Width of the cloth."),
-      modes: [["drift", "Drift"], ["ripple", "Ripple"], ["fold", "Fold"], ["breathe", "Breathe"]],
-      modeDesc: "How the cloth moves. Switching glides from one into the next.",
-      params: [
-        R("height", "Height", 40, 240, 2, 112, "px", "Height of the cloth."),
-        R("threads", "Threads", 6, 48, 1, 22, "", "Number of lines."),
-        R("lift", "Lift", 0, 1, 0.01, 0.45, "", "How high the current lifts the threads."),
-        R("stroke", "Line width", 0.3, 2, 0.05, 0.8, "px", "Thickness of each thread."),
-        R("fade", "Edge fade", 0, 1, 0.01, 0.7, "", "How much the threads fade toward the edges."),
-      ],
-      body: `
-function read() {
-  return {
-    size: num("--size", 200), height: num("--height", 112), mode: word("--mode", "drift"), threads: Math.round(num("--threads", 22)),
-    lift: num("--lift", 0.45), stroke: num("--stroke", 0.8), fade: num("--fade", 0.7),
-  };
-}
-let flow = 0;
-const RATE = { drift: 0.18, ripple: 0.3, fold: 0.14, breathe: 0.1 };
-// How far a thread is lifted at x (0–1), in a mode. j is the thread's place from 0 (top) to 1.
-function lift(m, x, j, t) {
-  switch (m) {
-    case "ripple":
-      return 0.7 * Math.exp(-(((x - (fract(t * 0.28) * 1.6 - 0.3)) / 0.16) ** 2)) * Math.sin(TAU * x * 2 - flow * 3) + 0.15 * Math.sin(TAU * x + flow);
-    case "fold":
-      return (0.55 * Math.sin(TAU * x * 0.8 + flow) + 0.25 * Math.sin(TAU * x * 1.7 - flow * 1.3)) * (j - 0.5) * 2.2;
-    case "breathe":
-      return 0.35 * Math.sin(TAU * x * 0.7 + flow) * (0.6 + 0.4 * Math.sin(TAU * t * 0.3));
-    default:
-      return 0.5 * Math.sin(TAU * x * 0.9 + flow + j * 0.9) + 0.3 * Math.sin(TAU * x * 1.6 - flow * 1.4 + j * 1.6);
-  }
-}
-function draw(t, dt) {
-  flow += dt * TAU * mix((m) => RATE[m] ?? 0.18);
-  const n = S.threads, pad = 4, e = smooth(blend), reach = (H / 2) * S.lift;
-  ctx.lineWidth = S.stroke;
-  for (let i = 0; i < n; i++) {
-    const j = n > 1 ? i / (n - 1) : 0.5, base = pad + j * (H - pad * 2);
-    ctx.globalAlpha = 0.35 + 0.65 * Math.sin(Math.PI * (0.08 + 0.84 * j));
-    ctx.beginPath();
-    for (let s = 0; s <= 64; s++) {
-      const x = s / 64, env = Math.sin(Math.PI * x) ** (0.5 + S.fade);
-      const d = blend < 1 ? lerp(lift(prev, x, j, t), lift(mode, x, j, t), e) : lift(mode, x, j, t);
-      const y = clamp(base + d * reach * env * (0.3 + 0.7 * Math.sin(Math.PI * j)), 1, H - 1);
-      s ? ctx.lineTo(x * W, y) : ctx.moveTo(x * W, y);
-    }
-    ctx.stroke();
-  }
-}`,
-    }),
   ];
 
   window.ANIMATIONS.splice(0, 0, ...LINES);
