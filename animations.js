@@ -621,7 +621,7 @@ ${p.ticks ? lines(N(12).map((i) => `<b style="--i:${i}"></b>`)) + "\n" : ""}  <i
       ],
       html: (p) => `<span class="am-shimmer">${esc(p.text)}</span>`,
       css: `.am-shimmer {
-  font: var(--weight, 500) var(--size, 24px)/1.2 system-ui, sans-serif;
+  font: var(--weight, 500) var(--size, 24px)/1.2 var(--font, system-ui, sans-serif);
   letter-spacing: -.01em;
   color: transparent;
   background: linear-gradient(90deg,
@@ -657,7 +657,7 @@ ${lines([...p.text].map((ch, i) => `<span style="--i:${i}" aria-hidden="true">${
 </span>`,
       css: `.am-wavetext {
   display: inline-flex;
-  font: var(--weight, 700) var(--size, 30px)/1 system-ui, sans-serif;
+  font: var(--weight, 700) var(--size, 30px)/1 var(--font, system-ui, sans-serif);
   letter-spacing: -.01em;
   color: var(--c, #e4e4e7);
 }
@@ -688,7 +688,7 @@ ${lines([...p.text].map((ch, i) => `<span style="--i:${i}" aria-hidden="true">${
       css: `.am-type {
   display: inline-flex;
   align-items: center;
-  font: 500 var(--size, 22px)/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 500 var(--size, 22px)/1.3 var(--font, ui-monospace, monospace); font-variant-numeric: tabular-nums;
   color: var(--c, #e4e4e7);
 }
 .am-type span {
@@ -730,7 +730,7 @@ ${lines([...p.text].map((ch, i) => `<span style="--i:${i}" aria-hidden="true">${
       css: `.am-glitch {
   position: relative;
   display: inline-block;
-  font: 800 var(--size, 40px)/1 system-ui, sans-serif;
+  font: 800 var(--size, 40px)/1 var(--font, system-ui, sans-serif);
   letter-spacing: .02em;
   color: var(--c, #e4e4e7);
 }
@@ -782,7 +782,7 @@ ${lines([...p.text].map((ch, i) => `<span style="--i:${i}" aria-hidden="true">${
       ],
       html: (p) => `<span class="am-flow">${esc(p.text)}</span>`,
       css: `.am-flow {
-  font: var(--weight, 700) var(--size, 36px)/1.1 system-ui, sans-serif;
+  font: var(--weight, 700) var(--size, 36px)/1.1 var(--font, system-ui, sans-serif);
   letter-spacing: -.02em;
   color: transparent;
   background: linear-gradient(90deg, var(--g, #f472b6, #a78bfa, #38bdf8, #34d399, #f472b6));
@@ -815,7 +815,7 @@ ${lines(p.text.split(/\s+/).filter(Boolean).map((w, i) => `<span style="--i:${i}
   flex-wrap: wrap;
   justify-content: center;
   gap: 0 .28em;
-  font: 600 var(--size, 30px)/1.2 system-ui, sans-serif;
+  font: 600 var(--size, 30px)/1.2 var(--font, system-ui, sans-serif);
   letter-spacing: -.02em;
   color: var(--c, #e4e4e7);
 }
@@ -847,7 +847,7 @@ ${lines(p.text.split(/\s+/).filter(Boolean).map((w, i) => `<span style="--i:${i}
         return `<span class="am-scramble" data-text="${esc(p.text)}" data-chars="${esc(set)}">${esc(p.text)}</span>`;
       },
       css: `.am-scramble {
-  font: 600 var(--size, 26px)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 600 var(--size, 26px)/1 var(--font, ui-monospace, monospace); font-variant-numeric: tabular-nums;
   letter-spacing: .08em;
   color: var(--c, #e4e4e7);
 }`,
@@ -889,7 +889,7 @@ return () => clearTimeout(timer);`,
   padding: calc(12px * var(--scale, 1)) calc(24px * var(--scale, 1));
   border: 0;
   border-radius: var(--radius, 10px);
-  font: 600 calc(15px * var(--scale, 1))/1 system-ui, sans-serif;
+  font: 600 calc(15px * var(--scale, 1))/1 var(--font, system-ui, sans-serif);
   color: var(--on-c, #111);
   background: var(--c, #e4e4e7);
   cursor: pointer;
@@ -971,7 +971,7 @@ return () => clearTimeout(timer);`,
   display: block;
   padding: 12px 22px;
   border-radius: calc(var(--radius, 12px) - var(--border, 1.5px));
-  font: 600 15px/1 system-ui, sans-serif;
+  font: 600 15px/1 var(--font, system-ui, sans-serif);
   color: var(--c, #e4e4e7);
   background: color-mix(in srgb, var(--c, #e4e4e7) 6%, var(--on-c, #111));
 }
@@ -995,7 +995,7 @@ return () => clearTimeout(timer);`,
   padding: 14px 26px;
   border: 0;
   border-radius: var(--radius, 999px);
-  font: 700 15px/1 system-ui, sans-serif;
+  font: 700 15px/1 var(--font, system-ui, sans-serif);
   color: var(--on-c, #111);
   background: var(--c, #e4e4e7);
   box-shadow: 0 var(--depth, 6px) 0 var(--edge);
@@ -1037,7 +1037,7 @@ return () => clearTimeout(timer);`,
       html: (p) => `<a class="am-underline" href="#">${esc(p.text)}</a>`,
       css: `.am-underline {
   position: relative;
-  font: 600 var(--size, 18px)/1.4 system-ui, sans-serif;
+  font: 600 var(--size, 18px)/1.4 var(--font, system-ui, sans-serif);
   color: var(--c, #e4e4e7);
   text-decoration: none;
 }
@@ -1083,7 +1083,7 @@ return () => clearTimeout(timer);`,
   padding: 14px 28px;
   border: 1px solid color-mix(in srgb, var(--c, #e4e4e7) 40%, transparent);
   border-radius: var(--radius, 10px);
-  font: 600 15px/1 system-ui, sans-serif;
+  font: 600 15px/1 var(--font, system-ui, sans-serif);
   color: var(--fg, var(--c, #e4e4e7));
   background: var(--bg, transparent);
   cursor: pointer;
@@ -1135,7 +1135,7 @@ return () => root.removeEventListener("pointerdown", onDown);`,
   padding: 12px 20px;
   border: 1px solid color-mix(in srgb, var(--c, #e4e4e7) 28%, transparent);
   border-radius: 999px;
-  font: 600 15px/1 system-ui, sans-serif;
+  font: 600 15px/1 var(--font, system-ui, sans-serif);
   color: var(--c, #e4e4e7);
   background: transparent;
   cursor: pointer;
@@ -1307,7 +1307,7 @@ return () => root.removeEventListener("pointerdown", onDown);`,
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font: 500 calc(15px * var(--scale, 1))/1 system-ui, sans-serif;
+  font: 500 calc(15px * var(--scale, 1))/1 var(--font, system-ui, sans-serif);
   color: var(--c, #e4e4e7);
   cursor: pointer;
 }
@@ -1421,7 +1421,7 @@ return () => root.removeEventListener("pointerdown", onDown);`,
   padding: 6px 12px;
   border: 1px solid color-mix(in srgb, var(--c, #e4e4e7) var(--pill, 25%), transparent);
   border-radius: 999px;
-  font: 700 12px/1 system-ui, sans-serif;
+  font: 700 12px/1 var(--font, system-ui, sans-serif);
   letter-spacing: .12em;
   color: var(--c, #e4e4e7);
 }
@@ -1720,7 +1720,7 @@ ${lines(N(p.items).map((i) => `<li style="--i:${i}">${["Design tokens", "Compone
 .am-stagger li {
   padding: 9px 12px;
   border-radius: 9px;
-  font: 500 14px/1 system-ui, sans-serif;
+  font: 500 14px/1 var(--font, system-ui, sans-serif);
   color: var(--c, #e4e4e7);
   background: color-mix(in srgb, var(--c, #e4e4e7) 9%, transparent);
   animation: am-stagger-in calc(3.4s * var(--d, 1)) cubic-bezier(.2, .8, .2, 1) infinite both;
@@ -1777,7 +1777,7 @@ ${lines(N(p.items).map((i) => `<li style="--i:${i}">${["Design tokens", "Compone
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--c, #e4e4e7) 22%, transparent);
   border-radius: 14px;
-  font: 600 15px/1 system-ui, sans-serif;
+  font: 600 15px/1 var(--font, system-ui, sans-serif);
   color: var(--c, #e4e4e7);
   background: color-mix(in srgb, var(--c, #e4e4e7) 7%, var(--on-c, #111));
   box-shadow: 0 12px 30px -12px rgb(0 0 0 / .45);
@@ -1813,7 +1813,7 @@ ${lines(N(p.items).map((i) => `<li style="--i:${i}">${["Design tokens", "Compone
       css: `.am-curtain {
   position: relative;
   display: inline-block;
-  font: 800 var(--size, 36px)/1.1 system-ui, sans-serif;
+  font: 800 var(--size, 36px)/1.1 var(--font, system-ui, sans-serif);
   letter-spacing: -.02em;
   color: var(--c, #e4e4e7);
   animation: am-curtain-text calc(3s * var(--d, 1)) steps(1) infinite;
@@ -1863,7 +1863,7 @@ ${p.icon ? `  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 
   padding: 14px 18px;
   border: 1px solid color-mix(in srgb, var(--c, #e4e4e7) 16%, transparent);
   border-radius: 14px;
-  font: 400 14px/1.35 system-ui, sans-serif;
+  font: 400 14px/1.35 var(--font, system-ui, sans-serif);
   color: color-mix(in srgb, var(--c, #e4e4e7) 65%, transparent);
   background: color-mix(in srgb, var(--c, #e4e4e7) 6%, var(--on-c, #111));
   box-shadow: 0 24px 48px -16px rgb(0 0 0 / .45);
