@@ -148,15 +148,24 @@ function shape(m, k, a, t) {
   if (m === "wave") return [0.07 * Math.sin(3 * a - TAU * t * 0.4 + k * 0.8), 0];
   return [0, 0];
 }
+const skip = [];
+let lastBlend = 1, lastPair = "";
 function draw(t, dt) {
-  const n = S.rings, c = W / 2, out = W / 2 - S.dot * 2 - 2, e = smooth(blend);
+  const pair = prev + ">" + mode, fresh = blend < lastBlend || pair !== lastPair;
+  lastBlend = blend;
+  lastPair = pair;
+  // Leave room for how far a mode swells the rings and dots, so the outer ring is never cut off by the frame.
+  const swell = mix((m) => (m === "bloom" ? 0.12 : m === "wave" ? 0.07 : 0)), grow = mix((m) => (m === "bloom" ? 0.25 : 0));
+  const n = S.rings, c = W / 2, out = (W / 2 - 1.5 - (S.dot / 2) * (1 + grow)) / (1 + swell), e = smooth(blend);
   for (let k = 0; k < n; k++) {
     const f = n > 1 ? k / (n - 1) : 1, r = out * (0.22 + 0.78 * f), cnt = count(f), period = TAU / cnt;
     let turn = angle(mode, k, f, t);
     if (blend < 1) {
       // Glide by the shortest way: the ring looks the same every period, so never turn further than that.
+      // The number of whole periods to skip is fixed when the switch starts, so the glide never hops midway.
       const from = angle(prev, k, f, t), d = turn - from;
-      turn = from + (d - period * Math.round(d / period)) * e;
+      if (fresh || skip[k] === undefined) skip[k] = Math.round(d / period);
+      turn = from + (d - period * skip[k]) * e;
     }
     for (let j = 0; j < cnt; j++) {
       const a = (j / cnt) * TAU + turn;
