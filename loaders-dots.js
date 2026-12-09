@@ -168,7 +168,7 @@ function draw(t, dt) {
     loader({
       slug: "dot-morph",
       name: "Dot Morph",
-      description: "One cloud of dots that flows from shape to shape in 3D: sphere, cube, torus, double helix and wave. Cycle plays through them all.",
+      description: "One cloud of dots that flows from shape to shape in 3D: sphere, cube, torus, double helix and a rippling disc. Cycle plays through them all.",
       tags: ["3d", "morph", "dots", "shapes", "canvas", "particles"],
       cls: "am-morph",
       size: 150,
@@ -195,24 +195,34 @@ function at(m, i, n, t) {
   const u = (i + 0.5) / n;
   switch (m) {
     case "cube": {
-      const face = i % 6, side = Math.ceil(Math.sqrt(n / 6)), g = Math.floor(i / 6);
-      const a = ((g % side) / Math.max(1, side - 1)) * 2 - 1, b = (Math.floor(g / side) / Math.max(1, side - 1)) * 2 - 1, s = 0.62;
-      const f = [[1, a, b], [-1, a, b], [a, 1, b], [a, -1, b], [a, b, 1], [a, b, -1]][face];
-      return [f[0] * s, f[1] * s, f[2] * s];
+      // The twelve edges, shared out evenly so every edge is a full line of dots.
+      const e = Math.floor((i * 12) / n), w = ((i * 12) / n - e) * 2 - 1, s = 0.6;
+      const axis = Math.floor(e / 4), c1 = e & 1 ? 1 : -1, c2 = e & 2 ? 1 : -1;
+      const v = axis === 0 ? [w, c1, c2] : axis === 1 ? [c1, w, c2] : [c1, c2, w];
+      return [v[0] * s, v[1] * s, v[2] * s];
     }
     case "torus": {
-      const M = Math.round(Math.sqrt(n * 2.4)), m = Math.ceil(n / M), p = (TAU * (i % M)) / M, q = (TAU * (Math.floor(i / M) + (i % 2) * 0.5)) / m;
-      const rr = 0.66 + 0.3 * Math.cos(q);
-      return [rr * Math.cos(p), 0.3 * Math.sin(q), rr * Math.sin(p)];
+      // Rings of dots around the tube. Dots are shared out so every ring is full (some get one more than others).
+      const m = Math.max(6, Math.round(Math.sqrt(n * 2.3))), j = Math.floor((i * m) / n);
+      const start = Math.ceil((j * n) / m), end = Math.ceil(((j + 1) * n) / m), q = (TAU * (i - start)) / Math.max(1, end - start);
+      const p = (TAU * j) / m, rr = 0.64 + 0.28 * Math.cos(q + (j % 2) * 0.3);
+      return [rr * Math.cos(p), 0.28 * Math.sin(q + (j % 2) * 0.3), rr * Math.sin(p)];
     }
     case "helix": {
-      const s = i % 2, y = u * 2 - 1, a = y * TAU * 1.1 + s * Math.PI;
-      const rung = (i % 10) / 10;
-      return i % 10 < 8 ? [0.5 * Math.cos(a), y * 0.95, 0.5 * Math.sin(a)] : [lerp(-0.5, 0.5, rung) * Math.cos(a), y * 0.95, lerp(-0.5, 0.5, rung) * Math.sin(a)];
+      // Two strands take most dots; the rest make evenly spaced rungs, each a complete line between them.
+      const ns = Math.round(n * 0.7) & ~1;
+      if (i < ns) {
+        const s = i % 2, y = ((Math.floor(i / 2) + 0.5) / (ns / 2)) * 2 - 1, a = y * TAU * 0.7 + s * Math.PI;
+        return [0.56 * Math.cos(a), y * 0.92, 0.56 * Math.sin(a)];
+      }
+      const R = 9, k = ((i - ns) * R) / (n - ns), r = Math.floor(k), w = (k - r) * 2 - 1;
+      const y = ((r + 0.5) / R) * 2 - 1, a = y * TAU * 0.7;
+      return [0.56 * w * Math.cos(a), y * 0.92, 0.56 * w * Math.sin(a)];
     }
     case "wave": {
-      const side = Math.ceil(Math.sqrt(n)), x = ((i % side) / (side - 1)) * 2 - 1, z = (Math.floor(i / side) / (side - 1)) * 2 - 1;
-      return [x * 0.85, 0.2 * Math.sin(x * 3 + TAU * t * 0.4) * Math.cos(z * 2.5), z * 0.85];
+      // A round sheet of dots (sunflower layout, always complete) with ripples running across it.
+      const r = Math.sqrt(u) * 0.92, a = i * 2.399963, x = r * Math.cos(a), z = r * Math.sin(a);
+      return [x, 0.16 * Math.sin(r * 9 - TAU * t * 0.5) + 0.06 * Math.sin(x * 4 + TAU * t * 0.3), z];
     }
     default: {
       const y = 1 - 2 * u, r = Math.sqrt(1 - y * y), a = i * 2.399963;
