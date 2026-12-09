@@ -32,7 +32,307 @@ function glowStroke(width, col, a, spread) {
   }
 }`;
 
+
+  // Shared by the voice loaders: smooth noise and a voice-like level that comes in syllables and phrases.
+  const VOICE = `
+const vnoise = (x) => {
+  const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return lerp(hash(i), hash(i + 1), u);
+};
+const speech = (t, k) => {
+  const syl = vnoise(t * 6.5 + k * 13.1), phrase = smooth(clamp((vnoise(t * 0.55 + k * 0.3 + 4.2) - 0.22) * 3));
+  return clamp(syl * syl * 1.6) * phrase;
+};`;
+
   const AI = [
+    // ── Voice Pills ────────────────────────────────────────────────────
+    loader({
+      slug: "voice-pills",
+      category: "ai",
+      name: "Voice Pills",
+      description: "A few soft capsules that rest as dots, stretch with a voice and bounce in turn while thinking. Clean enough for any voice button.",
+      tags: ["ai", "voice", "pills", "bars", "audio", "minimal", "canvas"],
+      cls: "am-pills",
+      size: 120,
+      label: "Listening",
+      modes: [["idle", "Idle"], ["listen", "Listen"], ["speak", "Speak"], ["think", "Think"]],
+      modeDesc: "What the voice is doing. Switching glides from one state into the next.",
+      params: [
+        R("count", "Pills", 2, 7, 1, 4, "", "Number of capsules."),
+        R("pill", "Pill width", 4, 24, 0.5, 14, "px", "Width of each capsule."),
+        R("gap", "Gap", 0, 16, 0.5, 6, "px", "Space between capsules."),
+        R("level", "Energy", 0, 1, 0.01, 0.8, "", "How tall the capsules stretch."),
+      ],
+      body: `
+function read() {
+  return {
+    size: num("--size", 120), mode: word("--mode", "idle"), count: Math.round(num("--count", 4)), pill: num("--pill", 14),
+    gap: num("--gap", 6), level: num("--level", 0.8),
+  };
+}
+${VOICE}
+const lv = [];
+// Per state: [stretch (0 = a dot, 1 = full height), lift] for pill i.
+function look(m, i, n, t) {
+  switch (m) {
+    case "listen":
+      return [0.12 + 0.5 * S.level * vnoise(t * 3.2 + i * 7.3), 0];
+    case "speak":
+      return [0.08 + 0.92 * S.level * speech(t, i * 0.7), 0];
+    case "think": {
+      const p = fract(t * 0.8 - i / (n + 1.5)), b = Math.sin(Math.PI * clamp(p * 2.4)) ;
+      return [0.04 * b, -0.22 * b * b];
+    }
+    default:
+      return [0.02 * (0.5 + 0.5 * Math.sin(TAU * t * 0.35 + i * 0.6)), 0];
+  }
+}
+function draw(t, dt) {
+  const n = S.count, base = rgb(word("--c", "#e4e4e7")), e = smooth(blend);
+  const w = Math.min(S.pill, (W - S.gap * (n - 1)) / n), total = n * w + (n - 1) * S.gap, x0 = (W - total) / 2;
+  const tall = H * 0.78;
+  ctx.fillStyle = rgba(base, 1);
+  for (let i = 0; i < n; i++) {
+    let v = look(mode, i, n, t);
+    if (blend < 1) {
+      const a = look(prev, i, n, t);
+      v = [lerp(a[0], v[0], e), lerp(a[1], v[1], e)];
+    }
+    // Ease toward the target so the capsules never twitch.
+    lv[i] = lv[i] === undefined ? v[0] : lv[i] + (v[0] - lv[i]) * Math.min(1, dt * 14);
+    const h = w + (tall - w) * clamp(lv[i]), x = x0 + i * (w + S.gap), y = H / 2 - h / 2 + v[1] * H * 0.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, w / 2);
+    ctx.fill();
+  }
+}`,
+    }),
+
+    // ── Voice Line ─────────────────────────────────────────────────────
+    loader({
+      slug: "voice-line",
+      category: "ai",
+      name: "Voice Line",
+      description: "One fine line. Flat when idle, a quiet tremor while listening, a tapering waveform while speaking, and a single travelling crest while thinking.",
+      tags: ["ai", "voice", "line", "waveform", "audio", "minimal", "canvas"],
+      cls: "am-vline",
+      size: 220,
+      label: "Speaking",
+      css: `.am-vline {
+  display: grid;
+  place-items: center;
+  width: var(--size, 220px);
+  height: var(--height, 72px);
+}
+.am-vline canvas {
+  display: block;
+}`,
+      sizeParam: R("size", "Width", 100, 360, 2, 220, "px", "Width of the line."),
+      modes: [["speak", "Speak"], ["listen", "Listen"], ["think", "Think"], ["idle", "Idle"]],
+      modeDesc: "What the voice is doing. Switching glides from one state into the next.",
+      params: [
+        R("height", "Height", 24, 160, 2, 72, "px", "Height of the frame."),
+        R("stroke", "Line width", 0.5, 4, 0.1, 1.5, "px", "Thickness of the line."),
+        R("detail", "Detail", 1, 4, 1, 3, "", "How many waves are layered into the line."),
+        R("level", "Energy", 0, 1, 0.01, 0.85, "", "How tall the waveform gets."),
+        R("echo", "Echo", 0, 1, 0.01, 0.25, "", "Opacity of a second, fainter line behind it. 0 hides it."),
+      ],
+      body: `
+function read() {
+  return {
+    size: num("--size", 220), height: num("--height", 72), mode: word("--mode", "speak"), stroke: num("--stroke", 1.5),
+    detail: Math.round(num("--detail", 3)), level: num("--level", 0.85), echo: num("--echo", 0.25),
+  };
+}
+${VOICE}
+let flow = 0, amp = 0;
+const RATE = { idle: 0.2, listen: 0.9, speak: 1.6, think: 0.5 };
+// Height of the line at x (0–1) in a state, before the taper at both ends.
+function shape(m, x, t, ph) {
+  if (m === "think") {
+    const c = 0.5 + 0.42 * Math.sin(t * 1.6), d = (x - c) / 0.11;
+    return Math.exp(-d * d) * 0.7 * Math.sin(TAU * x * 3 - ph * 2);
+  }
+  let y = 0, k = 1;
+  for (let j = 0; j < S.detail; j++, k *= 0.55) y += k * Math.sin(TAU * x * (1.6 + j * 1.9) + ph * (1 + j * 0.6) * (j % 2 ? -1 : 1) + j);
+  return y / 1.15;
+}
+function level(m, t) {
+  if (m === "speak") return 0.12 + 0.88 * speech(t, 0);
+  if (m === "listen") return 0.12 + 0.18 * vnoise(t * 5);
+  if (m === "think") return 1;
+  return 0.03;
+}
+function draw(t, dt) {
+  flow += dt * TAU * mix((m) => RATE[m] ?? 0.6);
+  const target = mix((m) => level(m, t)) * S.level;
+  amp += (target - amp) * Math.min(1, dt * 12);
+  const base = rgb(word("--c", "#e4e4e7")), e = smooth(blend), pad = S.stroke + 2, mid = H / 2, reach = H / 2 - pad;
+  ctx.lineCap = ctx.lineJoin = "round";
+  const line = (ph, a, alpha, wdt) => {
+    ctx.beginPath();
+    for (let s = 0; s <= 120; s++) {
+      const x = s / 120, env = Math.sin(Math.PI * x) ** 2;
+      let y = shape(mode, x, t, ph);
+      if (blend < 1) y = lerp(shape(prev, x, t, ph), y, e);
+      const px = pad + x * (W - pad * 2), py = mid - reach * a * env * y;
+      s ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.lineWidth = wdt;
+    ctx.strokeStyle = rgba(base, alpha);
+    ctx.stroke();
+  };
+  if (S.echo > 0) line(flow * 0.8 + 2.1, amp * 0.7, S.echo, S.stroke * 0.8);
+  line(flow, amp, 1, S.stroke);
+}`,
+    }),
+
+    // ── Voice Orb ──────────────────────────────────────────────────────
+    loader({
+      slug: "voice-orb",
+      category: "ai",
+      name: "Voice Orb",
+      description: "A solid disc that swells and softly reshapes with a voice, sending thin rings outward as it speaks, drawing them in as it listens and tracing an arc as it thinks.",
+      tags: ["ai", "voice", "orb", "circle", "rings", "minimal", "canvas"],
+      cls: "am-vorb",
+      size: 140,
+      label: "Speaking",
+      modes: [["speak", "Speak"], ["listen", "Listen"], ["think", "Think"], ["idle", "Idle"]],
+      modeDesc: "What the voice is doing. Switching glides from one state into the next.",
+      params: [
+        R("core", "Disc size", 0.2, 0.6, 0.01, 0.38, "", "Size of the disc, as a share of the frame."),
+        R("rings", "Rings", 0, 5, 1, 3, "", "Thin rings around the disc. 0 hides them."),
+        R("soft", "Reshape", 0, 1, 0.01, 0.5, "", "How much the disc's edge ripples with the voice."),
+        R("level", "Energy", 0, 1, 0.01, 0.8, "", "How strongly the disc reacts."),
+      ],
+      body: `
+function read() {
+  return {
+    size: num("--size", 140), mode: word("--mode", "speak"), core: num("--core", 0.38), rings: Math.round(num("--rings", 3)),
+    soft: num("--soft", 0.5), level: num("--level", 0.8),
+  };
+}
+${VOICE}
+let amp = 0, wob = 0, spin = 0, wave = 0;
+const RATE = { idle: 0.08, listen: -0.35, speak: 0.45, think: 0 };
+function level(m, t) {
+  if (m === "speak") return speech(t, 0);
+  if (m === "listen") return 0.25 + 0.3 * vnoise(t * 4);
+  if (m === "think") return 0.12 + 0.06 * Math.sin(TAU * t * 0.6);
+  return 0.06 + 0.05 * Math.sin(TAU * t * 0.3);
+}
+function draw(t, dt) {
+  const base = rgb(word("--c", "#e4e4e7")), c = W / 2, out = W / 2 - 2;
+  amp += (mix((m) => level(m, t)) * S.level - amp) * Math.min(1, dt * 10);
+  wob += dt * (1.2 + amp * 5);
+  spin += dt * TAU * 0.55;
+  wave += dt * mix((m) => RATE[m]);
+  const think = mix((m) => (m === "think" ? 1 : 0)), ringA = mix((m) => (m === "think" ? 0 : m === "idle" ? 0.35 : 1));
+  const r0 = out * S.core * (1 + 0.22 * amp);
+  // Rings drift outward (speak) or inward (listen), fading toward the edge.
+  for (let k = 0; k < S.rings; k++) {
+    const u = fract(wave + k / S.rings), r = r0 + (out - r0) * u, a = (1 - u) * u * 4 * 0.35 * ringA;
+    if (a < 0.01) continue;
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, TAU);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(base, a);
+    ctx.stroke();
+  }
+  // Thinking: a thin arc circling the disc.
+  if (think > 0.01) {
+    const r = r0 + (out - r0) * 0.45, a0 = spin, len = Math.PI * (0.35 + 0.25 * Math.sin(t * 1.7));
+    ctx.beginPath();
+    ctx.arc(c, c, r, a0, a0 + len);
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = rgba(base, think);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, TAU);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(base, think * 0.12);
+    ctx.stroke();
+  }
+  // The disc, its edge rippling with three slow harmonics.
+  ctx.beginPath();
+  for (let s = 0; s <= 96; s++) {
+    const a = (s / 96) * TAU;
+    const d = 1 + S.soft * amp * 0.08 * (Math.sin(a * 2 + wob) + 0.7 * Math.sin(a * 3 - wob * 1.3) + 0.5 * Math.sin(a * 5 + wob * 0.7));
+    const x = c + Math.cos(a) * r0 * d, y = c + Math.sin(a) * r0 * d;
+    s ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = rgba(base, 1);
+  ctx.fill();
+}`,
+    }),
+
+    // ── Radial Voice ───────────────────────────────────────────────────
+    loader({
+      slug: "radial-voice",
+      category: "ai",
+      name: "Radial Voice",
+      description: "Fine bars standing around a circle like a sunburst, rising with a voice in a smooth, symmetric shape. A slow sweep while thinking.",
+      tags: ["ai", "voice", "radial", "bars", "equalizer", "minimal", "canvas"],
+      cls: "am-radial",
+      size: 150,
+      label: "Speaking",
+      modes: [["speak", "Speak"], ["listen", "Listen"], ["think", "Think"], ["idle", "Idle"]],
+      modeDesc: "What the voice is doing. Switching glides from one state into the next.",
+      params: [
+        R("bars", "Bars", 16, 96, 1, 56, "", "Number of bars around the circle."),
+        R("inner", "Inner radius", 0.2, 0.7, 0.01, 0.42, "", "Where the bars start, as a share of the frame."),
+        R("stroke", "Bar width", 0.5, 4, 0.1, 1.4, "px", "Thickness of each bar."),
+        R("level", "Energy", 0, 1, 0.01, 0.85, "", "How far the bars reach."),
+      ],
+      body: `
+function read() {
+  return {
+    size: num("--size", 150), mode: word("--mode", "speak"), bars: Math.round(num("--bars", 56)), inner: num("--inner", 0.42),
+    stroke: num("--stroke", 1.4), level: num("--level", 0.85),
+  };
+}
+${VOICE}
+const len = [];
+let sweep = 0;
+// Target length (0–1) of bar i in a state; mirrored left to right so the shape stays balanced.
+function look(m, i, n, t) {
+  const u = i / n, side = Math.abs(fract(u + 0.25) - 0.5) * 2;
+  switch (m) {
+    case "speak": {
+      const lv = speech(t, 0), shape = 0.5 + 0.5 * Math.sin(TAU * side * 1.5 + t * 2) * Math.cos(TAU * side * 0.5);
+      return 0.08 + 0.92 * Math.sqrt(lv) * (0.4 + 0.6 * vnoise(side * 6 + t * 6)) * (0.6 + 0.4 * shape);
+    }
+    case "listen":
+      return 0.08 + 0.28 * vnoise(side * 5 + t * 4);
+    case "think": {
+      const d = Math.abs(fract(u - sweep) - 0.5) * 2;
+      return 0.06 + 0.5 * Math.pow(d, 10);
+    }
+    default:
+      return 0.05 + 0.03 * Math.sin(TAU * (t * 0.3 + side));
+  }
+}
+function draw(t, dt) {
+  sweep += dt * 0.45;
+  const n = S.bars, c = W / 2, out = W / 2 - S.stroke - 1, r0 = out * S.inner, e = smooth(blend), base = rgb(word("--c", "#e4e4e7"));
+  ctx.lineCap = "round";
+  ctx.lineWidth = S.stroke;
+  ctx.strokeStyle = rgba(base, 1);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    let v = look(mode, i, n, t);
+    if (blend < 1) v = lerp(look(prev, i, n, t), v, e);
+    len[i] = len[i] === undefined ? v : len[i] + (v - len[i]) * Math.min(1, dt * 12);
+    const a = (i / n) * TAU - Math.PI / 2, r1 = r0 + (out - r0) * clamp(len[i] * S.level), ca = Math.cos(a), sa = Math.sin(a);
+    ctx.moveTo(c + ca * r0, c + sa * r0);
+    ctx.lineTo(c + ca * r1, c + sa * r1);
+  }
+  ctx.stroke();
+}`,
+    }),
+
     // ── Glow Ring ──────────────────────────────────────────────────────
     loader({
       slug: "glow-ring",
