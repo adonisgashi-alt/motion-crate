@@ -108,37 +108,33 @@ function draw(t, dt) {
       modeDesc: "How the rings turn together. Switching eases every ring into its new speed.",
       params: [
         R("rings", "Rings", 2, 10, 1, 6, "", "Number of rings."),
-        R("per", "Dots per ring", 4, 24, 1, 10, "", "Dots on the innermost ring. Outer rings carry two or three times as many, so they stay full."),
+        R("per", "Dots per ring", 4, 32, 1, 12, "", "Dots on each ring."),
         R("dot", "Dot size", 1, 6, 0.1, 2.6, "px", "Size of the outer dots. Inner dots are smaller."),
-        R("inner", "Inner opacity", 0, 1, 0.01, 0.5, "", "Opacity of the innermost ring."),
+        R("inner", "Inner opacity", 0, 1, 0.01, 0.35, "", "Opacity of the innermost ring."),
       ],
       body: `
 function read() {
   return {
-    size: num("--size", 144), mode: word("--mode", "spiral"), rings: Math.round(num("--rings", 6)), per: Math.round(num("--per", 10)),
-    dot: num("--dot", 2.6), inner: num("--inner", 0.5),
+    size: num("--size", 144), mode: word("--mode", "spiral"), rings: Math.round(num("--rings", 6)), per: Math.round(num("--per", 12)),
+    dot: num("--dot", 2.6), inner: num("--inner", 0.35),
   };
 }
-// Angle of ring k (share f of the way out) in a mode at time t. Each mode is a closed form, so a ring is always
-// exactly where the pattern wants it, never left scattered by an earlier mode.
-function angle(m, k, f, t) {
-  const dir = k % 2 ? -1 : 1;
+const turn = [];
+// Turns per second for ring k in a mode.
+function rate(m, k) {
   switch (m) {
     case "counter":
-      return dir * TAU * 0.05 * t;
+      return 0.05 * (k + 1) * (k % 2 ? -1 : 1);
     case "gears":
-      return (dir * TAU * 0.016 * t) / (0.22 + 0.78 * f);
+      return (0.22 / (k + 1)) * (k % 2 ? -1 : 1);
     case "bloom":
-      return TAU * 0.03 * t;
+      return 0.03;
     case "wave":
-      return TAU * 0.04 * t;
+      return 0.04;
     default:
-      // Spiral: arms wind up into a spiral, unwind back to straight spokes and wind the other way.
-      return TAU * 0.05 * t + f * 2.6 * Math.sin(TAU * t * 0.11);
+      return 0.035 * (k + 1);
   }
 }
-// Dots on ring k: a multiple of the base count, so arms line up from the middle out and outer rings stay full.
-const count = (f) => S.per * Math.max(1, Math.round(1 + 2 * f));
 // Per ring, dot and mode: [radius change, dot size change]
 function shape(m, k, a, t) {
   if (m === "bloom") {
@@ -148,27 +144,13 @@ function shape(m, k, a, t) {
   if (m === "wave") return [0.07 * Math.sin(3 * a - TAU * t * 0.4 + k * 0.8), 0];
   return [0, 0];
 }
-const skip = [];
-let lastBlend = 1, lastPair = "";
 function draw(t, dt) {
-  const pair = prev + ">" + mode, fresh = blend < lastBlend || pair !== lastPair;
-  lastBlend = blend;
-  lastPair = pair;
-  // Leave room for how far a mode swells the rings and dots, so the outer ring is never cut off by the frame.
-  const swell = mix((m) => (m === "bloom" ? 0.12 : m === "wave" ? 0.07 : 0)), grow = mix((m) => (m === "bloom" ? 0.25 : 0));
-  const n = S.rings, c = W / 2, out = (W / 2 - 1.5 - (S.dot / 2) * (1 + grow)) / (1 + swell), e = smooth(blend);
+  const n = S.rings, c = W / 2, out = W / 2 - S.dot * 2 - 2, e = smooth(blend);
   for (let k = 0; k < n; k++) {
-    const f = n > 1 ? k / (n - 1) : 1, r = out * (0.22 + 0.78 * f), cnt = count(f), period = TAU / cnt;
-    let turn = angle(mode, k, f, t);
-    if (blend < 1) {
-      // Glide by the shortest way: the ring looks the same every period, so never turn further than that.
-      // The number of whole periods to skip is fixed when the switch starts, so the glide never hops midway.
-      const from = angle(prev, k, f, t), d = turn - from;
-      if (fresh || skip[k] === undefined) skip[k] = Math.round(d / period);
-      turn = from + (d - period * skip[k]) * e;
-    }
-    for (let j = 0; j < cnt; j++) {
-      const a = (j / cnt) * TAU + turn;
+    turn[k] = (turn[k] || 0) + dt * TAU * mix((m) => rate(m, k));
+    const f = n > 1 ? k / (n - 1) : 1, r = out * (0.22 + 0.78 * f);
+    for (let j = 0; j < S.per; j++) {
+      const a = (j / S.per) * TAU + turn[k];
       let v = shape(mode, k, a, t);
       if (blend < 1) {
         const p = shape(prev, k, a, t);
