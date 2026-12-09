@@ -50,7 +50,7 @@ const speech = (t, k) => {
       slug: "dot-radial",
       category: "ai",
       name: "Dot Radial",
-      description: "Spokes of dots around a circle that light up outward with a voice, like a round level meter. A slow sweep while thinking.",
+      description: "Spokes of dots around a circle, each rising and falling on its own with a voice, like a round level meter. A slow sweep while thinking.",
       tags: ["ai", "voice", "radial", "dots", "meter", "minimal", "canvas"],
       cls: "am-dot-radial",
       size: 150,
@@ -62,35 +62,34 @@ const speech = (t, k) => {
         R("steps", "Dots per spoke", 1, 8, 1, 5, "", "Dots along each spoke. 1 gives a single dot riding in and out."),
         R("inner", "Inner radius", 0.2, 0.7, 0.01, 0.4, "", "Where the spokes start, as a share of the frame."),
         R("dot", "Dot size", 0.8, 4, 0.1, 1.8, "px", "Size of each dot."),
-        R("dim", "Unlit dots", 0, 0.5, 0.01, 0.12, "", "Opacity of dots that are not lit."),
         R("level", "Energy", 0, 1, 0.01, 0.85, "", "How far the light reaches."),
       ],
       body: `
 function read() {
   return {
     size: num("--size", 150), mode: word("--mode", "speak"), spokes: Math.round(num("--spokes", 36)), steps: Math.round(num("--steps", 5)),
-    inner: num("--inner", 0.4), dot: num("--dot", 1.8), dim: num("--dim", 0.12), level: num("--level", 0.85),
+    inner: num("--inner", 0.4), dot: num("--dot", 1.8), level: num("--level", 0.85),
   };
 }
 ${VOICE}
 const len = [];
 let sweep = 0;
-// Target reach (0–1) of spoke i in a state; mirrored left to right so the shape stays balanced.
+// Target reach (0–1) of spoke i in a state. Every spoke follows its own voice, so the outline is never symmetric.
 function look(m, i, n, t) {
-  const u = i / n, side = Math.abs(fract(u + 0.25) - 0.5) * 2;
+  const u = i / n, seed = i * 7.31 + hash(i) * 40;
   switch (m) {
     case "speak": {
-      const lv = speech(t, 0), shape = 0.5 + 0.5 * Math.sin(TAU * side * 1.5 + t * 2) * Math.cos(TAU * side * 0.5);
-      return 0.12 + 0.88 * Math.sqrt(lv) * (0.6 + 0.4 * vnoise(side * 6 + t * 6)) * (0.75 + 0.25 * shape);
+      const lv = speech(t, 0), own = vnoise(seed + t * 5.5);
+      return 0.05 + 0.95 * Math.sqrt(lv) * (0.15 + 0.85 * own);
     }
     case "listen":
-      return 0.12 + 0.3 * vnoise(side * 5 + t * 4);
+      return 0.05 + 0.4 * vnoise(seed + t * 3.5) ** 2;
     case "think": {
       const d = Math.abs(fract(u - sweep) - 0.5) * 2;
       return 0.08 + 0.75 * Math.pow(d, 8);
     }
     default:
-      return 0.08 + 0.06 * (0.5 + 0.5 * Math.sin(TAU * (t * 0.3 + side)));
+      return 0.04 + 0.12 * vnoise(seed + t * 0.8);
   }
 }
 function draw(t, dt) {
@@ -108,11 +107,13 @@ function draw(t, dt) {
       dot(c + ca * r, c + sa * r, S.dot);
       continue;
     }
+    // Dots stack outward as the reach passes them; the topmost fades in so the column grows smoothly.
     for (let j = 0; j < k; j++) {
-      // Each dot lights as the reach passes it, with a soft edge on the last one.
-      const at = j / (k - 1), lit = clamp((reach * (k - 1) + 0.6 - j) / 1), r = r0 + (out - r0) * at;
-      ctx.fillStyle = rgba(base, lerp(S.dim, 1, j === 0 ? 1 : lit));
-      dot(c + ca * r, c + sa * r, S.dot * (0.85 + 0.15 * lit));
+      const lit = j === 0 ? 1 : clamp(reach * (k - 1) + 0.5 - j);
+      if (lit <= 0.01) break;
+      const r = r0 + (out - r0) * (j / (k - 1));
+      ctx.fillStyle = rgba(base, lit);
+      dot(c + ca * r, c + sa * r, S.dot * (0.6 + 0.4 * lit));
     }
   }
 }`,
