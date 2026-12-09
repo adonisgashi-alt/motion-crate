@@ -108,33 +108,37 @@ function draw(t, dt) {
       modeDesc: "How the rings turn together. Switching eases every ring into its new speed.",
       params: [
         R("rings", "Rings", 2, 10, 1, 6, "", "Number of rings."),
-        R("per", "Dots per ring", 4, 32, 1, 12, "", "Dots on each ring."),
+        R("per", "Dots per ring", 4, 24, 1, 10, "", "Dots on the innermost ring. Outer rings carry two or three times as many, so they stay full."),
         R("dot", "Dot size", 1, 6, 0.1, 2.6, "px", "Size of the outer dots. Inner dots are smaller."),
-        R("inner", "Inner opacity", 0, 1, 0.01, 0.35, "", "Opacity of the innermost ring."),
+        R("inner", "Inner opacity", 0, 1, 0.01, 0.5, "", "Opacity of the innermost ring."),
       ],
       body: `
 function read() {
   return {
-    size: num("--size", 144), mode: word("--mode", "spiral"), rings: Math.round(num("--rings", 6)), per: Math.round(num("--per", 12)),
-    dot: num("--dot", 2.6), inner: num("--inner", 0.35),
+    size: num("--size", 144), mode: word("--mode", "spiral"), rings: Math.round(num("--rings", 6)), per: Math.round(num("--per", 10)),
+    dot: num("--dot", 2.6), inner: num("--inner", 0.5),
   };
 }
-const turn = [];
-// Turns per second for ring k in a mode.
-function rate(m, k) {
+// Angle of ring k (share f of the way out) in a mode at time t. Each mode is a closed form, so a ring is always
+// exactly where the pattern wants it, never left scattered by an earlier mode.
+function angle(m, k, f, t) {
+  const dir = k % 2 ? -1 : 1;
   switch (m) {
     case "counter":
-      return 0.05 * (k + 1) * (k % 2 ? -1 : 1);
+      return dir * TAU * 0.05 * t;
     case "gears":
-      return (0.22 / (k + 1)) * (k % 2 ? -1 : 1);
+      return (dir * TAU * 0.016 * t) / (0.22 + 0.78 * f);
     case "bloom":
-      return 0.03;
+      return TAU * 0.03 * t;
     case "wave":
-      return 0.04;
+      return TAU * 0.04 * t;
     default:
-      return 0.035 * (k + 1);
+      // Spiral: arms wind up into a spiral, unwind back to straight spokes and wind the other way.
+      return TAU * 0.05 * t + f * 2.6 * Math.sin(TAU * t * 0.11);
   }
 }
+// Dots on ring k: a multiple of the base count, so arms line up from the middle out and outer rings stay full.
+const count = (f) => S.per * Math.max(1, Math.round(1 + 2 * f));
 // Per ring, dot and mode: [radius change, dot size change]
 function shape(m, k, a, t) {
   if (m === "bloom") {
@@ -147,10 +151,15 @@ function shape(m, k, a, t) {
 function draw(t, dt) {
   const n = S.rings, c = W / 2, out = W / 2 - S.dot * 2 - 2, e = smooth(blend);
   for (let k = 0; k < n; k++) {
-    turn[k] = (turn[k] || 0) + dt * TAU * mix((m) => rate(m, k));
-    const f = n > 1 ? k / (n - 1) : 1, r = out * (0.22 + 0.78 * f);
-    for (let j = 0; j < S.per; j++) {
-      const a = (j / S.per) * TAU + turn[k];
+    const f = n > 1 ? k / (n - 1) : 1, r = out * (0.22 + 0.78 * f), cnt = count(f), period = TAU / cnt;
+    let turn = angle(mode, k, f, t);
+    if (blend < 1) {
+      // Glide by the shortest way: the ring looks the same every period, so never turn further than that.
+      const from = angle(prev, k, f, t), d = turn - from;
+      turn = from + (d - period * Math.round(d / period)) * e;
+    }
+    for (let j = 0; j < cnt; j++) {
+      const a = (j / cnt) * TAU + turn;
       let v = shape(mode, k, a, t);
       if (blend < 1) {
         const p = shape(prev, k, a, t);
