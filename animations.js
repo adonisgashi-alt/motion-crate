@@ -34,6 +34,7 @@
 
   window.CATEGORIES = [
     { id: "ai", label: "AI & voice" },
+    { id: "forms", label: "Shapes & forms" },
     { id: "loaders", label: "Loaders" },
     { id: "text", label: "Text effects" },
     { id: "buttons", label: "Buttons & hover" },
