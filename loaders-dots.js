@@ -3,6 +3,99 @@
   const { loader, R, SEG, opt } = window.CanvasLoader;
 
   const DOTS = [
+    // ── Dot Hourglass ──────────────────────────────────────────────────
+    loader({
+      slug: "dot-hourglass",
+      name: "Dot Hourglass",
+      description: "An hourglass drawn in dots. Grains drain from the surface, stream through the neck and pile up in a mound below, then the glass turns over and it starts again.",
+      tags: ["hourglass", "sand", "dots", "timer", "canvas", "wait"],
+      cls: "am-dot-hourglass",
+      size: 132,
+      modes: [["grid", "Grid"], ["packed", "Packed"], ["sand", "Sand only"]],
+      modeDesc: "How the grains are laid out, and whether the glass shows. Switching fades one into the other.",
+      params: [
+        R("rows", "Rows", 4, 14, 1, 9, "", "Rows of grains in each half. More rows means finer sand."),
+        R("dot", "Grain size", 0.8, 5, 0.1, 2.4, "px", "Size of each grain."),
+        R("pour", "Pour time", 1, 8, 0.1, 3.4, "s", "Seconds for the top to empty before the glass turns."),
+        R("fill", "Fill", 0.3, 1, 0.01, 0.82, "", "How full each half is."),
+        R("glass", "Glass", 0, 0.5, 0.01, 0.14, "", "Opacity of the empty dots that outline the glass."),
+      ],
+      body: `
+function read() {
+  return {
+    size: num("--size", 132), mode: word("--mode", "grid"), rows: Math.round(num("--rows", 9)), dot: num("--dot", 2.4),
+    pour: num("--pour", 3.4), fill: num("--fill", 0.82), glass: num("--glass", 0.14),
+  };
+}
+const FALL = 0.75, TURN = 0.9, REST = 0.3;
+let built = "", lat = {}, own = 0;
+// Half-width of the glass at height y (-1 to 1), as a share of its half-height.
+const half = (y) => 0.08 + 0.6 * Math.pow(Math.sin(Math.min(1, Math.abs(y) * 1.12) * Math.PI / 2), 1.4);
+// The grains of one layout: every point of the glass, the filled top slots in the order they drain,
+// and the bottom slots in the order they fill.
+function lattice(m) {
+  const r = S.rows, s = 1 / r, hex = m !== "grid", glass = [], top = [];
+  for (let j = -r; j < r; j++) {
+    const y = (j + 0.5) * s, off = hex ? (j % 2 ? 1 : -1) * s * 0.25 : 0, lim = half(y) + 1e-6;
+    for (let i = -r; i <= r; i++) {
+      const x = i * s + off;
+      if (Math.abs(x) > lim) continue;
+      glass.push([x, y]);
+      if (y > 0 && y <= S.fill + 1e-6) top.push([x, y]);
+    }
+  }
+  top.sort((a, b) => b[1] - 0.6 * Math.abs(b[0]) - (a[1] - 0.6 * Math.abs(a[0])));
+  const bottom = top.map((p) => [-p[0], -p[1]]).sort((a, b) => a[1] + 0.6 * Math.abs(a[0]) - (b[1] + 0.6 * Math.abs(b[0])));
+  return { glass, top, bottom };
+}
+function layout(m) {
+  const k = m + S.rows + "," + S.fill;
+  if (!lat[k]) lat[k] = lattice(m);
+  return lat[k];
+}
+// Where grain j is at time u into the pour (seconds), x and y in glass units.
+function grain(L, j, u, lead) {
+  const n = L.top.length, go = (j / Math.max(1, n - 1)) * lead, f = (u - go) / FALL;
+  const a = L.top[j], b = L.bottom[j];
+  if (f <= 0) return a;
+  if (f >= 1) return b;
+  const neck = 0.4;
+  if (f < neck) {
+    const e = smooth(f / neck);
+    return [lerp(a[0], 0, e), lerp(a[1], 0, e * e)];
+  }
+  const e = (f - neck) / (1 - neck);
+  return [lerp(0, b[0], e), lerp(0, b[1], e * e)];
+}
+function render(m, w, u, turn) {
+  if (w <= 0.001) return;
+  const L = layout(m), c = W / 2, sc = W / 2 - S.dot - 2, base = rgb(word("--c", "#e4e4e7"));
+  const ca = Math.cos(turn), sa = Math.sin(turn), lead = Math.max(0.2, S.pour - FALL);
+  const px = (p) => [c + (p[0] * ca - p[1] * sa) * sc, c - (p[0] * sa + p[1] * ca) * sc];
+  const glass = S.glass * (m === "sand" ? 0 : 1) * w;
+  if (glass > 0.002) {
+    ctx.fillStyle = rgba(base, glass);
+    for (const p of L.glass) {
+      const q = px(p);
+      dot(q[0], q[1], S.dot * 0.5);
+    }
+  }
+  ctx.fillStyle = rgba(base, w);
+  for (let j = 0; j < L.top.length; j++) {
+    const q = px(grain(L, j, u, lead));
+    dot(q[0], q[1], S.dot * 0.62);
+  }
+}
+function draw(t, dt) {
+  own += dt;
+  const pour = Math.max(1, S.pour), cyc = pour + REST + TURN + REST, k = own % cyc;
+  const u = Math.min(k, pour), turn = k > pour + REST ? Math.PI * smooth(clamp((k - pour - REST) / TURN)) : 0;
+  const e = smooth(blend);
+  if (blend < 1) render(prev, 1 - e, u, turn);
+  render(mode, e, u, turn);
+}`,
+    }),
+
     // ── Harmonic Rings ─────────────────────────────────────────────────
     loader({
       slug: "harmonic-rings",
