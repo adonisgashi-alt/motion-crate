@@ -295,8 +295,20 @@ function level(m, t) {
   if (m === "think") return 0.12 + 0.06 * Math.sin(TAU * t * 0.6);
   return 0.06 + 0.05 * Math.sin(TAU * t * 0.3);
 }
+// Traces the disc's rippling edge at radius r, for harmonic phase w, with the ripple scaled by k.
+function outline(r, w, k) {
+  const c = W / 2;
+  ctx.beginPath();
+  for (let s = 0; s <= 96; s++) {
+    const a = (s / 96) * TAU;
+    const d = 1 + k * S.soft * amp * 0.08 * (Math.sin(a * 2 + w) + 0.7 * Math.sin(a * 3 - w * 1.3) + 0.5 * Math.sin(a * 5 + w * 0.7));
+    const x = c + Math.cos(a) * r * d, y = c + Math.sin(a) * r * d;
+    s ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
 function draw(t, dt) {
-  const base = rgb(word("--c", "#e4e4e7")), c = W / 2, out = W / 2 - 2;
+  const base = rgb(word("--c", "#e4e4e7")), c = W / 2, out = (W / 2 - 2) / (1 + S.soft * 0.18);
   amp += (mix((m) => level(m, t)) * S.level - amp) * Math.min(1, dt * 10);
   wob += dt * (1.2 + amp * 5);
   spin += dt * TAU * 0.55;
@@ -307,8 +319,8 @@ function draw(t, dt) {
   for (let k = 0; k < S.rings; k++) {
     const u = fract(wave + k / S.rings), r = r0 + (out - r0) * u, a = (1 - u) * u * 4 * 0.35 * ringA;
     if (a < 0.01) continue;
-    ctx.beginPath();
-    ctx.arc(c, c, r, 0, TAU);
+    // Each ring carries the disc's shape, a little behind it in time and softening as it travels.
+    outline(r, wob - u * 1.6, 1 - 0.5 * u);
     ctx.lineWidth = 1;
     ctx.strokeStyle = rgba(base, a);
     ctx.stroke();
@@ -329,14 +341,7 @@ function draw(t, dt) {
     ctx.stroke();
   }
   // The disc, its edge rippling with three slow harmonics.
-  ctx.beginPath();
-  for (let s = 0; s <= 96; s++) {
-    const a = (s / 96) * TAU;
-    const d = 1 + S.soft * amp * 0.08 * (Math.sin(a * 2 + wob) + 0.7 * Math.sin(a * 3 - wob * 1.3) + 0.5 * Math.sin(a * 5 + wob * 0.7));
-    const x = c + Math.cos(a) * r0 * d, y = c + Math.sin(a) * r0 * d;
-    s ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  }
-  ctx.closePath();
+  outline(r0, wob, 1);
   ctx.fillStyle = rgba(base, 1);
   ctx.fill();
 }`,
