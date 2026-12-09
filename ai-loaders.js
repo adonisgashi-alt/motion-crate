@@ -45,6 +45,79 @@ const speech = (t, k) => {
 };`;
 
   const AI = [
+    // ── Dot Radial ─────────────────────────────────────────────────────
+    loader({
+      slug: "dot-radial",
+      category: "ai",
+      name: "Dot Radial",
+      description: "Spokes of dots around a circle that light up outward with a voice, like a round level meter. A slow sweep while thinking.",
+      tags: ["ai", "voice", "radial", "dots", "meter", "minimal", "canvas"],
+      cls: "am-dot-radial",
+      size: 150,
+      label: "Speaking",
+      modes: [["speak", "Speak"], ["listen", "Listen"], ["think", "Think"], ["idle", "Idle"]],
+      modeDesc: "What the voice is doing. Switching glides from one state into the next.",
+      params: [
+        R("spokes", "Spokes", 12, 64, 1, 36, "", "Number of spokes around the circle."),
+        R("steps", "Dots per spoke", 1, 8, 1, 5, "", "Dots along each spoke. 1 gives a single dot riding in and out."),
+        R("inner", "Inner radius", 0.2, 0.7, 0.01, 0.4, "", "Where the spokes start, as a share of the frame."),
+        R("dot", "Dot size", 0.8, 4, 0.1, 1.8, "px", "Size of each dot."),
+        R("dim", "Unlit dots", 0, 0.5, 0.01, 0.12, "", "Opacity of dots that are not lit."),
+        R("level", "Energy", 0, 1, 0.01, 0.85, "", "How far the light reaches."),
+      ],
+      body: `
+function read() {
+  return {
+    size: num("--size", 150), mode: word("--mode", "speak"), spokes: Math.round(num("--spokes", 36)), steps: Math.round(num("--steps", 5)),
+    inner: num("--inner", 0.4), dot: num("--dot", 1.8), dim: num("--dim", 0.12), level: num("--level", 0.85),
+  };
+}
+${VOICE}
+const len = [];
+let sweep = 0;
+// Target reach (0–1) of spoke i in a state; mirrored left to right so the shape stays balanced.
+function look(m, i, n, t) {
+  const u = i / n, side = Math.abs(fract(u + 0.25) - 0.5) * 2;
+  switch (m) {
+    case "speak": {
+      const lv = speech(t, 0), shape = 0.5 + 0.5 * Math.sin(TAU * side * 1.5 + t * 2) * Math.cos(TAU * side * 0.5);
+      return 0.12 + 0.88 * Math.sqrt(lv) * (0.6 + 0.4 * vnoise(side * 6 + t * 6)) * (0.75 + 0.25 * shape);
+    }
+    case "listen":
+      return 0.12 + 0.3 * vnoise(side * 5 + t * 4);
+    case "think": {
+      const d = Math.abs(fract(u - sweep) - 0.5) * 2;
+      return 0.08 + 0.75 * Math.pow(d, 8);
+    }
+    default:
+      return 0.08 + 0.06 * (0.5 + 0.5 * Math.sin(TAU * (t * 0.3 + side)));
+  }
+}
+function draw(t, dt) {
+  sweep += dt * 0.45;
+  const n = S.spokes, k = S.steps, c = W / 2, out = W / 2 - S.dot - 1, r0 = out * S.inner, e = smooth(blend);
+  const base = rgb(word("--c", "#e4e4e7"));
+  for (let i = 0; i < n; i++) {
+    let v = look(mode, i, n, t);
+    if (blend < 1) v = lerp(look(prev, i, n, t), v, e);
+    len[i] = len[i] === undefined ? v : len[i] + (v - len[i]) * Math.min(1, dt * 12);
+    const a = (i / n) * TAU - Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), reach = clamp(len[i] * S.level);
+    if (k === 1) {
+      const r = r0 + (out - r0) * reach;
+      ctx.fillStyle = rgba(base, 1);
+      dot(c + ca * r, c + sa * r, S.dot);
+      continue;
+    }
+    for (let j = 0; j < k; j++) {
+      // Each dot lights as the reach passes it, with a soft edge on the last one.
+      const at = j / (k - 1), lit = clamp((reach * (k - 1) + 0.6 - j) / 1), r = r0 + (out - r0) * at;
+      ctx.fillStyle = rgba(base, lerp(S.dim, 1, j === 0 ? 1 : lit));
+      dot(c + ca * r, c + sa * r, S.dot * (0.85 + 0.15 * lit));
+    }
+  }
+}`,
+    }),
+
     // ── Voice Pills ────────────────────────────────────────────────────
     loader({
       slug: "voice-pills",
@@ -55,7 +128,7 @@ const speech = (t, k) => {
       cls: "am-pills",
       size: 120,
       label: "Listening",
-      modes: [["idle", "Idle"], ["listen", "Listen"], ["speak", "Speak"], ["think", "Think"]],
+      modes: [["speak", "Speak"], ["listen", "Listen"], ["think", "Think"], ["idle", "Idle"]],
       modeDesc: "What the voice is doing. Switching glides from one state into the next.",
       params: [
         R("count", "Pills", 2, 7, 1, 4, "", "Number of capsules."),
@@ -66,7 +139,7 @@ const speech = (t, k) => {
       body: `
 function read() {
   return {
-    size: num("--size", 120), mode: word("--mode", "idle"), count: Math.round(num("--count", 4)), pill: num("--pill", 14),
+    size: num("--size", 120), mode: word("--mode", "speak"), count: Math.round(num("--count", 4)), pill: num("--pill", 14),
     gap: num("--gap", 6), level: num("--level", 0.8),
   };
 }

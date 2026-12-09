@@ -373,4 +373,27 @@
   renderInstall();
   renderUsage();
   renderProps();
+
+  // On narrow screens the settings sit right under the preview (which stays pinned while you scroll them);
+  // on wide screens they go back to their own column.
+  const panel = document.querySelector(".params"), viewer = document.getElementById("viewer");
+  const grid = document.querySelector(".comp-grid"), narrow = matchMedia("(max-width: 980px)");
+  let pair = null;
+  const place = () => {
+    if (narrow.matches) {
+      if (!pair) {
+        pair = document.createElement("div");
+        pair.className = "try-pair";
+        viewer.before(pair);
+        pair.append(viewer, panel);
+      }
+    } else if (pair) {
+      pair.before(viewer);
+      grid.append(panel);
+      pair.remove();
+      pair = null;
+    }
+  };
+  narrow.addEventListener("change", place);
+  place();
 })();

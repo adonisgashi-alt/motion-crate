@@ -84,7 +84,7 @@ function frame(now) {
       painted = false;
     }
   }
-  const stopped = host.classList.contains("paused") || reduced.matches;
+  const stopped = host.classList.contains("paused") || (reduced.matches && !host.hasAttribute("data-play"));
   pace += ((stopped ? 0 : 1) - pace) * Math.min(1, dt * 5);
   if (stopped && pace < 0.01 && painted && blend >= 1) return;
   const step = (dt * pace) / Math.max(0.1, num("--d", 1));

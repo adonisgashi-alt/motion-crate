@@ -47,6 +47,8 @@
     host._cleanup?.();
     host._cleanup = null;
     shadow.innerHTML = `<style>${BASE}\n${a.css}</style><div class="stage ${a.category === "backgrounds" ? "fill" : ""}">${html(a, vals)}</div>`;
+    // The site always plays its previews; exported code still honors reduced motion.
+    host.setAttribute("data-play", "");
     setVars(host, a, vals, look);
     if (a.js) {
       try {
