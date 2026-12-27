@@ -24,7 +24,7 @@ export function cover(tex, aspect) {
 }
 export function screen(w, h, r, tex, z, turned = false) {
   if (turned) { cover(tex, h / w); tex.rotation = -Math.PI / 2; tex.repeat.set(tex.repeat.x, tex.repeat.y); } else cover(tex, w / h);
-  const m = mesh(face(w, h, r), new THREE.MeshPhysicalMaterial({ color: '#000', emissive: '#fff', emissiveMap: tex, roughness: .2, specularIntensity: .22 }), 0, 0, z, false);
+  const m = mesh(face(w, h, r), new THREE.MeshPhysicalMaterial({ color: '#000', emissive: '#fff', emissiveMap: tex, roughness: .2, specularIntensity: .18 }), 0, 0, z, false);
   m.userData.screen = true; return m;
 }
 // A round part turned from a profile of [radius, height] points, listed from the outside in.
