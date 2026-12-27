@@ -54,6 +54,8 @@ function rebuild() {
   const total = gap * (S.count - 1) + w; size = Math.max(h, total / (FORMATS[S.format][1] * 1.05), .9);
   ctl.minDistance = size * .5; ctl.maxDistance = size * 14; st.floor.position.y = made[0].floor ?? -h / 2 - .16; dirty();
 }
+// The uploaded videos on show now: on a model's parts, or on the screens.
+function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else on.push(...art); return on.filter(v => v.videoWidth); }
 const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const W = im.width || 1600, H = im.height || 1200, k = Math.min(f.type.includes('svg') ? 2400 / Math.max(W, H) : 1, 4096 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, W * k); c.height = Math.max(1, H * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c); }; im.onerror = no; im.src = u; });
 const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.onloadeddata = () => { v.play().catch(() => {}); ok(v); }; v.onerror = no; v.src = URL.createObjectURL(f); });
 async function addFiles(files) {
@@ -61,14 +63,14 @@ async function addFiles(files) {
   for (const f of files) {
     const n = f.name.toLowerCase(), svg = n.endsWith('.svg') || f.type === 'image/svg+xml';
     try {
-      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(); model = (await new GLTFLoader().parseAsync(buf, '')).scene; surface = null; kind = 'model'; }
+      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = next; surface = null; kind = 'model'; }
       else if (svg && S.kind === 'logo') { logoArt = parseLogo(await f.text()); ownLogo = true; }
       else media.push(f.type.startsWith('video/') || n.endsWith('.mov') ? await loadVideo(f) : await loadImage(f));
     } catch { say(n.endsWith('.glb') ? "Couldn't open that model. Export it as a GLB without Draco compression." : svg ? "Couldn't find filled shapes in that SVG. Convert text and strokes to outlines first." : `Couldn't open ${f.name}. Try a JPG, PNG or MP4.`); }
   }
   stop(); if (media.length) $('toast').hidden = true;
   if (media.length && S.kind === 'model' && kind === 'model' && surface) {
-    const x = texture(media[0]); x.flipY = false; surface.material = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); surface.userData.art = true;
+    if (surface.userData.art) surface.material.map.image.pause?.(); const x = texture(media[0]); x.flipY = false; surface.material = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); surface.userData.art = true;
   } else if (media.length) {
     art.forEach(a => a.pause?.()); art = media.slice(0, 3); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) { remember(); S.count = art.length; }
   }
@@ -126,7 +128,7 @@ function tick(now) {
     const n = clamp(Math.floor(13 / cost), 1, 10), t0 = performance.now(), u = t / S.secs; pose(u); st.aim(viewOf(filmView(playing, u)), frame);
     for (let i = 0; i < n; i++) st.sample(i); st.present(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
   } else {
-    if (art.some(v => v.videoWidth && !v.paused)) dirty();
+    if (videos().some(v => !v.paused)) dirty();
     if (st.n < 96) { pose(.2); st.aim(live(), frame); const t0 = performance.now(), n = st.n ? 2 : clamp(Math.floor(10 / cost), 1, 6); for (let i = 0; i < n; i++) st.sample(st.n); st.present(); if (st.n < 90) meter(t0, n, dt); }
   }
 }
@@ -218,8 +220,10 @@ $('export').onclick = () => { stop(); $('outTitle').textContent = 'Export'; $('o
 $('outClose').onclick = () => { if (busy) cancelled = true; else $('out').close(); };
 $('out').addEventListener('cancel', e => { if (busy) { e.preventDefault(); cancelled = true; } });
 $('out').addEventListener('close', () => $('outDone').replaceChildren());
-async function begin(title) { $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false; await wait(30); }
-function end() { busy = false; fit(); dirty(); goTo(S.view); }
+// Videos stand still while an export draws, then carry on.
+let held = [];
+async function begin(title) { held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false; await wait(30); }
+function end() { busy = false; held.forEach(v => v.play().catch(() => {})); held = []; fit(); dirty(); goTo(S.view); }
 async function save(blob, name) {
   const d = await Promise.race([window.claude?.use?.('downloads'), wait(4000)]).catch(() => null); if (d) { await d.save({ filename: name, data: blob }); return; }
   const f = new File([blob], name, { type: blob.type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; }
@@ -249,7 +253,7 @@ async function makeFilm() {
     if (!cfg) throw new Error('codec');
     const mux = new Muxer({ target: new ArrayBufferTarget(), video: { codec: kind, width: w, height: h, frameRate: fps }, fastStart: 'in-memory' }); let fail;
     enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => fail = e }); enc.configure(cfg);
-    st.size(w, h); const N = window.mcSamples || 28, F = frames(), began = performance.now(), vids = art.filter(v => v.videoWidth); vids.forEach(v => v.pause());
+    st.size(w, h); const N = window.mcSamples || 28, F = frames(), began = performance.now(), vids = videos();
     for (let i = 0; i < total && !cancelled; i++) {
       await Promise.all(vids.map(v => new Promise(r => { const to = setTimeout(r, 1500); v.onseeked = () => { clearTimeout(to); r(); }; v.currentTime = (i / fps) % (v.duration || 1); })));
       // Spread the renders over half the frame's time: natural motion blur.
@@ -258,7 +262,6 @@ async function makeFilm() {
       while (enc.encodeQueueSize > 4) await wait(4);
       const left = (performance.now() - began) / (i + 1) * (total - i - 1) / 1000; $('bar').value = (i + 1) / total; if (i > 5) $('busyText').textContent = left > 90 ? `About ${Math.round(left / 60)} minutes left` : `About ${Math.ceil(left)} seconds left`; await wait();
     }
-    vids.forEach(v => v.play().catch(() => {}));
     if (cancelled) $('out').close(); else { await enc.flush(); mux.finalize(); ready(new Blob([mux.target.buffer], { type: 'video/mp4' }), 'motioncrate.mp4'); }
   } catch (e) { console.error(e); $('out').close(); say("Couldn't make the video at this size. Try HD."); }
   if (enc && enc.state !== 'closed') enc.close(); end();
