@@ -90,9 +90,12 @@ function cloth(k, colour, heather, front, back, at) {
   };
   m.defines = { ...m.defines, USE_UV: '' }; return m;
 }
+const spots = (k, [front, back], print) => [place(front, print.front, SPEC[k].neck[0], SPEC[k].room[0]), place(back, print.back, SPEC[k].neck[1], SPEC[k].room[1])];
+// Slide or resize the prints on garments that are already there, without sending the pictures to the graphics card again.
+export function movePrints(root, k, print) { root.traverse(o => { const d = o.material?.userData; if (d?.prints) { const [f, b] = spots(k, d.prints, print); d.u.uFrontAt.value.copy(f); d.u.uBackAt.value.copy(b); } }); }
 export function garment(k, { finish, front, back, print, flip }) {
   const s = SPEC[k], f = COLOURS[finish] || { dot: finish }, G = new THREE.Group(), O = new THREE.Group(), g = parts[k];
-  const at = [place(front, print.front, s.neck[0], s.room[0]), place(back, print.back, s.neck[1], s.room[1])], c = new THREE.Color(f.dot);
+  const at = spots(k, [front, back], print), c = new THREE.Color(f.dot);
   const mats = { fabric: () => cloth(k, f.dot, f.heather || 0, front, back, at), cord: () => new THREE.MeshPhysicalMaterial({ color: c.clone().lerp(new THREE.Color('#fff'), .06), roughness: .85, sheen: .3 }), metal: () => new THREE.MeshPhysicalMaterial({ color: '#c9cace', metalness: 1, roughness: .26 }) };
   for (const [n, geo] of Object.entries(g)) { const o = new THREE.Mesh(geo, mats[n]()); o.castShadow = o.receiveShadow = true; o.userData.shared = true; G.add(o); }
   if (!g.fabric.boundingBox) g.fabric.computeBoundingBox(); const b = g.fabric.boundingBox.getSize(new THREE.Vector3());
