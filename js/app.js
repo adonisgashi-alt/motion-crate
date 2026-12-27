@@ -379,30 +379,42 @@ function peek() {
 $('outClose').onclick = () => { if (busy) cancelled = true; else $('out').close(); };
 $('out').addEventListener('cancel', e => { if (busy) { e.preventDefault(); cancelled = true; } });
 $('out').addEventListener('close', () => { $('outDone').replaceChildren(); if (!busy) stop(); });
+// An export draws on the main canvas in its own size and shape. A picture of the scene covers the canvas meanwhile, so the page looks unchanged.
+function still() { pose(); st.aim(live(), frame); for (let i = 0; i < 12; i++) st.sample(i); st.present(); }
+function cover() { fit(); still(); const c = $('cover'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); c.hidden = false; }
+function uncover() { fit(); goTo(S.view); still(); const c = $('cover'); c.hidden = true; c.width = c.height = 1; }
 // Videos stand still while an export draws, then carry on.
 let held = [], awake = null;
 const intact = () => { if (st.r.getContext().isContextLost()) throw new Error('graphics reset'); };
-async function begin(title) { stop(); held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false;
+async function begin(title) { stop(); cover(); held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false;
   // Keep the screen on, because a phone that goes to sleep stops drawing.
   navigator.wakeLock?.request('screen').then(l => busy ? awake = l : l.release()).catch(() => {}); await wait(30); }
-function end() { busy = false; awake?.release().catch(() => {}); awake = null; held.forEach(v => v.play().catch(() => {})); held = []; fit(); dirty(); goTo(S.view); }
+function end() { busy = false; awake?.release().catch(() => {}); awake = null; held.forEach(v => v.play().catch(() => {})); held = []; uncover(); }
+// Phones save through their share sheet, which only opens from a tap.
+const shares = f => matchMedia('(pointer:coarse)').matches && !!navigator.canShare?.({ files: [f] });
 async function save(blob, name) {
-  const d = await Promise.race([window.claude?.use?.('downloads'), wait(4000)]).catch(() => null); if (d) { await d.save({ filename: name, data: blob }); return; }
-  const f = new File([blob], name, { type: blob.type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; }
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  const d = await Promise.race([window.claude?.use?.('downloads'), wait(4000)]).catch(() => null);
+  if (busy && cancelled) return false; // Cancel was pressed during the wait.
+  if (d) { await d.save({ filename: name, data: blob }); return true; }
+  const f = new File([blob], name, { type: blob.type }); if (shares(f)) { await navigator.share({ files: [f] }); return true; }
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); return true;
 }
-function ready(blob, name) {
-  URL.revokeObjectURL(url); url = URL.createObjectURL(blob); const film = blob.type.startsWith('video'), el = document.createElement(film ? 'video' : 'img'), p = document.createElement('p');
+// A finished export saves itself and the window closes. Where saving needs a tap, or fails, the window stays with a Save button and closes after that.
+async function ready(blob, name) {
+  if (cancelled) { $('out').close(); return; } // Cancel was pressed while the file was being put together.
+  URL.revokeObjectURL(url); url = URL.createObjectURL(blob); const done = saved => { $('out').close(); if (saved) say(`Your ${blob.type.startsWith('video') ? 'video' : 'image'} is saved.`); };
+  if (!shares(new File([blob], name, { type: blob.type }))) try { done(await save(blob, name)); return; } catch (e) { console.warn(e); }
+  const film = blob.type.startsWith('video'), el = document.createElement(film ? 'video' : 'img'), p = document.createElement('p');
   if (film) Object.assign(el, { controls: true, loop: true, muted: true, autoplay: true, playsInline: true }); else el.alt = 'Your finished image'; el.src = url;
   p.className = 'size'; p.textContent = `${(blob.size / 1048576).toFixed(1)} MB`; $('outDone').replaceChildren(el, p); part('outDone'); $('outTitle').textContent = 'Ready'; $('outGo').textContent = 'Save';
-  $('outGo').onclick = async () => { try { await save(blob, name); p.textContent = 'Done. If nothing saved, press and hold the preview to save it.'; } catch { p.textContent = "It wasn't saved. Press Save to try again."; } };
+  $('outGo').onclick = async () => { try { done(await save(blob, name)); } catch { p.textContent = "It wasn't saved. Press Save to try again."; } };
 }
 async function makeImage() {
   await begin('Making your image');
   try {
     const [w, h] = outSize(+O.res); st.size(w, h); pose(); st.aim(live()); const N = window.mcSamples || 160;
     for (let i = 0; i < N && !cancelled; i++) { st.sample(i); if (i % 6 === 5) { st.r.getContext().finish(); $('bar').value = i / N; intact(); await wait(); } }
-    if (cancelled) $('out').close(); else { st.present(); const b = await new Promise(r => canvas.toBlob(r, 'image/png')); if (!b) throw new Error('empty'); ready(b, 'motioncrate.png'); }
+    if (cancelled) $('out').close(); else { st.present(); const b = await new Promise(r => canvas.toBlob(r, 'image/png')); if (!b) throw new Error('empty'); await ready(b, 'motioncrate.png'); }
   } catch (e) { console.error(e); $('out').close(); say("Couldn't make that size on this device. Try HD."); }
   end();
 }
@@ -425,7 +437,7 @@ async function makeFilm() {
       while (enc.encodeQueueSize > 4) await wait(4);
       const left = (performance.now() - began) / (i + 1) * (total - i - 1) / 1000; $('bar').value = (i + 1) / total; if (i > 5) $('busyText').textContent = left > 90 ? `About ${Math.round(left / 60)} minutes left` : `About ${Math.ceil(left)} seconds left`; await wait();
     }
-    if (cancelled) $('out').close(); else { await enc.flush(); mux.finalize(); ready(new Blob([mux.target.buffer], { type: 'video/mp4' }), 'motioncrate.mp4'); }
+    if (cancelled) $('out').close(); else { await enc.flush(); mux.finalize(); await ready(new Blob([mux.target.buffer], { type: 'video/mp4' }), 'motioncrate.mp4'); }
   } catch (e) { console.error(e); $('out').close(); say("Couldn't make the video at this size. Try HD."); }
   if (enc && enc.state !== 'closed') enc.close(); end();
 }
