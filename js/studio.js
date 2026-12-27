@@ -44,10 +44,13 @@ export class Studio {
   }
   size(w, h) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); if (w === this.w && h === this.h) return;
+    // Every picture averages many slightly shifted renders, so 4K edges are smooth without extra samples, which phones lack the memory for.
     this.w = w; this.h = h; this.r.setSize(w, h, false); this.one?.dispose(); this.sum?.dispose();
-    this.one = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    this.one = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: w * h > 4e6 ? 0 : 4 });
     this.sum = new THREE.WebGLRenderTarget(w, h, { type: this.type, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.n = 0;
   }
+  // After the graphics memory was lost, the light has to be drawn again.
+  renew() { this.pm = new THREE.PMREMGenerator(this.r); this.envs = {}; this.tinted = null; this.n = 0; }
   // tint: two colours of a gradient, which the devices then pick up as glow from behind and below.
   mood(key, deg, tint = null) {
     const m = MOODS[key], id = tint ? key + tint.map(c => c.getHexString()).join() : key;
@@ -75,14 +78,14 @@ export class Studio {
   // Shadows reach further once objects are moved apart.
   reach(far) { const c = this.sun.shadow.camera, r = far ? 6 : 3.6; if (c.right === r) return; Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: far ? -4 : .1, far: far ? 22 : 16 }); c.updateProjectionMatrix(); }
   // view: {pos, target, mm, focus, blur}. frame: the exported area inside the canvas, as its share of
-  // the height (hf), the height of its centre from -1 to 1 (y) and its shape (a). The scene carries on around it.
-  aim(v, { hf = 1, y = 0, a = this.w / this.h } = {}) {
+  // the height (hf), its centre from -1 to 1 (x, y) and its shape (a). The scene carries on around it.
+  aim(v, { hf = 1, x = 0, y = 0, a = this.w / this.h } = {}) {
     const c = this.cam; c.aspect = this.w / this.h; c.fov = 2 * Math.atan(12 / v.mm / hf) * 180 / Math.PI;
     c.position.copy(v.pos); c.lookAt(v.target); c.updateMatrixWorld(); c.updateProjectionMatrix();
-    c.projectionMatrix.elements[9] = -y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); this.y = y;
+    c.projectionMatrix.elements[8] = -x; c.projectionMatrix.elements[9] = -y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); this.x = x; this.y = y;
     this.F = Math.max(.2, -v.focus.clone().applyMatrix4(c.matrixWorldInverse).z); this.A = this.soft === 'depth' ? v.blur * v.blur * .2 * this.F : 0;
     const above = c.position.y > this.floor.position.y + .02, gloss = this.surface === 'gloss' && above; this.floor.visible = above; this.back.gloss.visible = this.stands.mirror.visible = gloss; this.back.gloss.position.y = this.floor.position.y - .001;
-    this.back.frame(c.aspect, { hf, y, a });
+    this.back.frame(c.aspect, { hf, x, y, a });
     // Spot and band: sizes are measured against the frame's shorter side, so every format blurs alike.
     const u = this.add.uniforms, f = v.focus.clone().project(c), least = Math.min(1, a); u.R.value = this.soft === 'spot' || this.soft === 'band' ? v.blur * .055 * hf * least : 0; u.band.value = this.soft === 'band' ? 1 : 0;
     u.at.value.set(f.x, f.y); u.k.value.set(c.aspect / hf / least, 1 / hf / least, 1 / c.aspect);
@@ -92,7 +95,7 @@ export class Studio {
     if (i > 0 || still) { const r = Math.sqrt(halton(k, 2)) * this.A, a = halton(k, 3) * 6.2832; dx = r * Math.cos(a); dy = r * Math.sin(a); }
     l.translateX(dx); l.translateY(dy); l.updateMatrixWorld(); const P = l.projectionMatrix, e = P.elements;
     const jx = i ? (halton(k, 5) - .5) * 2 / this.w : 0, jy = i ? (halton(k, 7) - .5) * 2 / this.h : 0;
-    e[8] = -e[0] * dx / this.F - jx; e[9] = -e[5] * dy / this.F - jy - this.y; l.projectionMatrixInverse.copy(P).invert();
+    e[8] = -e[0] * dx / this.F - jx - this.x; e[9] = -e[5] * dy / this.F - jy - this.y; l.projectionMatrixInverse.copy(P).invert();
     const s = this.sun, w = i ? .55 : 0; s.position.copy(this.sunAt).add(new THREE.Vector3((halton(k, 11) - .5) * w * 2, (halton(k, 13) - .5) * w, (halton(k, 17) - .5) * w * 2));
     const g = .1; if (this.stands.mirror.visible) this.stands.shear(this.floor.position.y, i ? (halton(k, 3) - .5) * g : 0, i ? (halton(k, 5) - .5) * g : 0);
     this.add.uniforms.seed.value = halton(k, 2);

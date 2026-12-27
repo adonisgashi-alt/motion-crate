@@ -5,7 +5,7 @@ import { Studio, MOODS } from './studio.js';
 import { SOLIDS, GRADIENTS, isGradient, known, colourAt, swatch } from './backdrop.js';
 import { Stands, STANDS, POSES } from './stands.js';
 import { build, parseLogo, FINISHES } from './objects.js';
-import { isGarment, readyGarment, printTexture, SPOTS, widest } from './garments.js';
+import { isGarment, readyGarment, printTexture, movePrints, SPOTS, widest } from './garments.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -38,7 +38,7 @@ const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] ==
 
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 100 * D; ctl.zoomSpeed = .7;
-let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, rise = 1, hinted = false, frame = { hf: 1, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
+let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, skin = [], size = 2, rise = 1, hinted = false, frame = { hf: 1, x: 0, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
 let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
@@ -87,27 +87,33 @@ function place() {
 // The uploaded videos on show now: on a model's parts, or on the screens.
 function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
 const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const W = im.width || 1600, H = im.height || 1200, k = Math.min(f.type.includes('svg') ? 2400 / Math.max(W, H) : 1, 4096 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, W * k); c.height = Math.max(1, H * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c); }; im.onerror = no; im.src = u; });
-const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.onloadeddata = () => { v.play().catch(() => {}); ok(v); }; v.onerror = no; v.src = URL.createObjectURL(f); });
+// iPhones only load a video's pictures once it is told to play, so that comes first.
+const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'), late = setTimeout(no, 20000); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.onloadeddata = () => { clearTimeout(late); ok(v); }; v.onerror = () => { clearTimeout(late); no(); }; v.src = URL.createObjectURL(f); v.play().catch(() => {}); });
+// Screens and panels have no see-through parts, so a cut-out logo gets white behind it instead of black.
+const onWhite = s => { if (s instanceof HTMLCanvasElement) { const g = s.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, s.width, s.height); } return s; };
 async function addFiles(files) {
-  const media = []; let kind = S.kind;
+  const media = []; let kind = S.kind, newModel, newLogo;
   for (const f of files) {
     const n = f.name.toLowerCase(), svg = n.endsWith('.svg') || f.type === 'image/svg+xml';
     try {
-      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = next; surface = null; kind = 'model'; }
-      else if (svg && S.kind === 'logo') { logoArt = parseLogo(await f.text()); ownLogo = true; }
+      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = next; kind = 'model'; }
+      else if (svg && S.kind === 'logo') newLogo = parseLogo(await f.text());
       else media.push(f.type.startsWith('video/') || n.endsWith('.mov') ? await loadVideo(f) : await loadImage(f));
     } catch { say(n.endsWith('.glb') ? "Couldn't open that model. Export it as a GLB without Draco compression." : svg ? "Couldn't find filled shapes in that SVG. Convert text and strokes to outlines first." : `Couldn't open ${f.name}. Try a JPG, PNG or MP4.`); }
   }
-  stop(); if (media.length) $('toast').hidden = true;
+  if (!media.length && !newModel && !newLogo) return;
+  stop(); if (media.length) $('toast').hidden = true; remember();
+  if (newModel) { model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = newModel; surface = null; skin = []; }
+  if (newLogo) { logoArt = newLogo; ownLogo = true; }
   if (media.length && S.kind === 'model' && kind === 'model' && surface) {
-    if (surface.userData.art) surface.material.map.image.pause?.(); const x = texture(media[0]); x.flipY = false; surface.material = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); surface.userData.art = true;
+    if (surface.userData.art) surface.material.map.image.pause?.(); const x = texture(onWhite(media[0])); x.flipY = false; const now = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); skin = [...skin, { mesh: surface, was: surface.material, had: !!surface.userData.art, now }]; surface.material = now; surface.userData.art = true;
   } else if (media.length && isGarment(kind)) {
     // Two files at once fill the front and the back.
     const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
   } else if (media.length) {
-    art.forEach(a => a.pause?.()); art = media.slice(0, 3); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) { remember(); S.count = art.length; }
+    art.forEach(a => a.pause?.()); art = media.slice(0, 3).map(onWhite); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) S.count = art.length;
   }
-  if (kind !== S.kind) { remember(); S.kind = kind; if (kind === 'model') { S.count = 1; say('Tap any part of your model, then add an image to it.'); } }
+  if (kind !== S.kind) { S.kind = kind; if (kind === 'model') { S.count = 1; say('Tap any part of your model, then add an image to it.'); } }
   sync(); rebuild(); goTo(S.view); refocus();
 }
 
@@ -160,9 +166,9 @@ function cast(x, y) { st.root.updateMatrixWorld(true); const r = new THREE.Rayca
 const which = o => { while (o.parent !== st.root) o = o.parent; return o.userData.i; };
 // Focus follows whatever sits in the middle of the frame, or the object closest to the camera, until a spot is tapped.
 function refocus() {
-  if (S.pin !== null) return; const h = cast(0, frame.y);
+  if (S.pin !== null) return; const h = cast(frame.x, frame.y);
   // With two side by side, the middle of the frame can graze the far one, so its centre has to be there too.
-  const mid = h && (S.count === 1 || Math.abs(st.root.children[which(h.object)].position.clone().project(st.cam).x) * st.cam.aspect < .12 * frame.hf);
+  const mid = h && (S.count === 1 || Math.abs(st.root.children[which(h.object)].position.clone().project(st.cam).x - frame.x) * st.cam.aspect < .12 * frame.hf);
   if (mid) focus.copy(h.point); else { const near = [...st.root.children].sort((a, b) => a.position.distanceTo(ctl.object.position) - b.position.distanceTo(ctl.object.position))[0]; if (near) focus.copy(near.position); }
   S.view = { ...S.view, f: focus.toArray().map(v => v / size) }; dirty();
 }
@@ -171,10 +177,12 @@ function look(k) { S.preset = k; S.pin = null; goTo(presetView(k)); refocus(); }
 /* ---------- drawing ---------- */
 function dirty() { st.n = 0; }
 // The canvas fills the window. The exported frame sits in the clear space between the header and the dock.
+// On a phone held sideways the dock stands on the right, so the clear space is to its left.
+const sideways = matchMedia('(max-height:500px) and (min-width:560px)');
 function fit() {
-  const W = innerWidth, H = canvas.clientHeight || innerHeight, dock = H - $('dock').getBoundingClientRect().top; document.documentElement.style.setProperty('--dock', dock + 'px');
-  const top = 64, room = Math.max(90, H - dock - 70 - top), a = FORMATS[S.format][1], w = Math.min(W - 32, room * a), h = w / a, cy = top + room / 2; frame = { hf: h / H, y: 1 - 2 * cy / H };
-  Object.assign($('guide').style, { left: (W - w) / 2 + 'px', top: cy - h / 2 + 'px', width: w + 'px', height: h + 'px' }); frame.a = a;
+  const box = $('dock').getBoundingClientRect(), side = sideways.matches, W = innerWidth, H = canvas.clientHeight || innerHeight, clear = side ? box.left : W, dock = side ? 0 : H - box.top, css = document.documentElement.style; css.setProperty('--dock', dock + 'px'); css.setProperty('--middle', clear / 2 + 'px');
+  const top = side ? 58 : 64, room = Math.max(90, H - dock - 70 - top), a = FORMATS[S.format][1], w = Math.min(clear - 32, room * a), h = w / a, cy = top + room / 2; frame = { hf: h / H, x: clear / W - 1, y: 1 - 2 * cy / H };
+  Object.assign($('guide').style, { left: (clear - w) / 2 + 'px', top: cy - h / 2 + 'px', width: w + 'px', height: h + 'px' }); frame.a = a;
   if (busy) return; let k = Math.min(devicePixelRatio || 1, 2); k = Math.min(k, Math.sqrt((matchMedia('(pointer:coarse)').matches ? 1.3e6 : 1.9e6) / (W * H))); st.size(W * k, H * k);
 }
 let last = performance.now();
@@ -198,8 +206,15 @@ function stop() { if (!playing) return; playing = false; dirty(); $('play').styl
 
 /* ---------- state ---------- */
 const pack = () => JSON.stringify({ ...S, shots: S.shots.map(({ img, ...v }) => v) });
-function remember() { const p = pack(); if (past.at(-1) !== p) past.push(p); if (past.length > 60) past.shift(); $('undo').disabled = false; }
-function restore(p) { Object.assign(S, JSON.parse(p)); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots(); }
+// Undo keeps the settings together with the files that were on show.
+const snap = () => ({ p: pack(), art, front: prints.front, back: prints.back, ownPrints, logoArt, ownLogo, model, skin });
+const same = (a, b) => !!a && Object.keys(b).every(k => a[k] === b[k]);
+function remember(s = snap()) { if (!same(past.at(-1), s)) past.push(s); if (past.length > 60) past.shift(); $('undo').disabled = false; }
+function restore(s) {
+  const were = videos(); [...skin].reverse().forEach(({ mesh, was, had }) => { mesh.material = was; mesh.userData.art = had; }); s.skin.forEach(({ mesh, now }) => { mesh.material = now; mesh.userData.art = true; });
+  Object.assign(S, JSON.parse(s.p)); if (model !== s.model) surface = null; ({ art, ownPrints, logoArt, ownLogo, model, skin } = s); Object.assign(prints, { front: s.front, back: s.back }); const now = videos();
+  were.forEach(v => now.includes(v) || v.pause()); now.forEach(v => v.play().catch(() => {})); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots();
+}
 const press = (box, v) => { for (const b of box.children) if (b.dataset.v !== undefined) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
 function sync() {
   const root = document.documentElement, c = tone(1), lum = .2126 * c.r + .7152 * c.g + .0722 * c.b, glow = isGradient(S.back);
@@ -220,11 +235,11 @@ function change(edit, after) { stop(); $('toast').hidden = true; const f = docum
 /* ---------- controls ---------- */
 function button(v, name, on) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = name; b.onclick = on; return b; }
 function dot(v, name, fill, on) { const b = button(v, '', on), i = document.createElement('i'); i.style.background = fill; b.append(i); b.setAttribute('aria-label', name); b.title = name; return b; }
-function anyColour(value, on, input, done) { const l = document.createElement('label'), i = document.createElement('input'), d = document.createElement('i'); d.style.background = on ? value : 'conic-gradient(#ff5a4a,#ffd31f,#3dbb6c,#28a7ff,#7a5cff,#ff5a4a)'; if (on) l.dataset.on = ''; i.type = 'color'; i.value = value; i.setAttribute('aria-label', 'Any colour'); i.onclick = remember; i.oninput = () => input(i.value); i.onchange = done; l.append(d, i); return l; }
+function anyColour(value, on, input, done) { const l = document.createElement('label'), i = document.createElement('input'), d = document.createElement('i'); d.style.background = on ? value : 'conic-gradient(#ff5a4a,#ffd31f,#3dbb6c,#28a7ff,#7a5cff,#ff5a4a)'; if (on) l.dataset.on = ''; i.type = 'color'; i.value = value; i.setAttribute('aria-label', 'Any colour'); i.onclick = () => remember(); i.oninput = () => input(i.value); i.onchange = done; l.append(d, i); return l; }
 const options = (box, map, on) => box.append(...Object.entries(map).map(([v, name]) => button(v, name, () => on(v))));
 const names = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.name || v[0]]));
 for (const [k, name] of Object.entries(KINDS)) {
-  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || S.kind === 'model')) { openPicker('.glb'); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; S.pin = null; rebuild(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
+  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || S.kind === 'model')) { openPicker(GLB); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; S.pin = null; rebuild(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
   if (k === 'model') b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM3.500 7.300 12 12l8.500-4.700M12 12v9.500"/></svg>');
   else { const im = new Image(); im.src = `img/${k}.png`; im.alt = ''; b.prepend(im); } $('things').append(b);
 }
@@ -238,7 +253,7 @@ const setBack = v => change(() => S.back = v, matched);
 // A colour well: a swatch with the system colour picker behind it.
 function well(name, fill, value, set) {
   const l = document.createElement('label'), i = document.createElement('input'), d = document.createElement('i'); d.style.background = fill; i.type = 'color'; i.value = value; i.setAttribute('aria-label', name); l.title = name;
-  i.onclick = remember; i.oninput = () => { stop(); set(i.value); sync(); }; i.onchange = matched; l.append(d, i); return l;
+  i.onclick = () => remember(); i.oninput = () => { stop(); set(i.value); sync(); }; i.onchange = matched; l.append(d, i); return l;
 }
 for (const [c, name] of Object.entries(SOLIDS)) $('backdrop').append(dot(c, name, c, () => setBack(c)));
 $('backdrop').append(well('Any colour', 'conic-gradient(#ff5a4a,#ffd31f,#3dbb6c,#28a7ff,#7a5cff,#ff5a4a)', '#a9d3f2', v => S.back = v));
@@ -273,9 +288,9 @@ let grab = null;
 addEventListener('pointerdown', e => {
   if (busy || tab !== 'place') return; if (grab) { if (e.target === canvas) e.stopPropagation(); return; } let i = pins.findIndex(b => b.contains(e.target));
   if (i < 0) { if (e.target !== canvas || playing) return; const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (!h) return; i = which(h.object); }
-  e.stopPropagation(); e.preventDefault(); grab = { i, id: e.pointerId, x: e.clientX, y: e.clientY, before: pack() }; choose(i);
+  e.stopPropagation(); e.preventDefault(); grab = { i, id: e.pointerId, x: e.clientX, y: e.clientY, before: snap() }; choose(i);
 }, true);
-addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (!grab.moved && Math.hypot(dx, dy) < 4) return; if (!grab.moved) { grab.moved = true; past.push(grab.before); $('undo').disabled = false; } grab.x = e.clientX; grab.y = e.clientY; shift(grab.i, travel(st.root.children[grab.i], dx, dy)); });
+addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (!grab.moved && Math.hypot(dx, dy) < 4) return; if (!grab.moved) { grab.moved = true; remember(grab.before); } grab.x = e.clientX; grab.y = e.clientY; shift(grab.i, travel(st.root.children[grab.i], dx, dy)); });
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (!grab || e.pointerId !== grab.id) return; if (grab.moved) refocus(); grab = null; sync(); });
 $('turn').oninput = e => { stop(); shift(chosen, [0, 0, 0]); S.at[chosen][3] = +e.target.value; place(); sync(); }; $('turn').onchange = refocus;
 $('home').onclick = () => change(() => { S.at = []; S.pin = null; }, () => { place(); refocus(); });
@@ -283,11 +298,11 @@ $('home').onclick = () => change(() => { S.at = []; S.pin = null; }, () => { pla
 const spot = new THREE.Vector3(); let ringUntil = 0;
 function marks() {
   const place = tab === 'place' && !playing; if (!place && !ringUntil && pins[0].hidden) return; const H = canvas.clientHeight; st.aim(live(), frame);
-  pins.forEach((b, i) => { const g = st.root.children[i]; b.hidden = !place || !g; if (b.hidden) return; const { low, deep } = st.stands.items[i].userData; spot.subVectors(ctl.object.position, g.position).setY(0).setLength(deep / 2).add(g.position); spot.y += low; spot.project(st.cam); spot.y -= 56 / H; b.style.transform = `translate(${clamp((spot.x + 1) / 2 * innerWidth, 26, innerWidth - 26)}px,${clamp((1 - spot.y) / 2 * H, 90, H - 60)}px)`; b.setAttribute('aria-pressed', i === chosen); });
+  pins.forEach((b, i) => { const g = st.root.children[i]; b.hidden = !place || !g; if (b.hidden) return; const { low, deep } = st.stands.items[i].userData; spot.subVectors(ctl.object.position, g.position).setY(0).setLength(deep / 2).add(g.position); spot.y += low; spot.project(st.cam); spot.y -= 56 / H; b.style.transform = `translate(${clamp((spot.x + 1) / 2 * innerWidth, 26, innerWidth - 26)}px,${clamp((1 - spot.y) / 2 * H, 90, H - (sideways.matches ? 86 : 60))}px)`; b.setAttribute('aria-pressed', i === chosen); });
   if (ringUntil) { spot.copy(focus).project(st.cam); $('ring').style.transform = `translate(${(spot.x + 1) / 2 * innerWidth}px,${(1 - spot.y) / 2 * H}px)`; if (performance.now() > ringUntil || playing) { ringUntil = 0; $('ring').hidden = true; } }
 }
 function focusOn(h) { stop(); remember(); focus.copy(h.point); S.pin = which(h.object); S.view = liveView(); $('ring').hidden = true; $('ring').hidden = false; ringUntil = performance.now() + 1600; if (S.soft === 'off') S.soft = 'depth'; sync(); }
-for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); if (id !== 'turn') $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
+for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); if (id !== 'turn') $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
 const TABS = { device: 'Object', print: 'Print', place: 'Place', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
 // The Print tab is only there for clothing. Sizes are real: metres on the garment's own pattern.
 function syncPrint() {
@@ -300,8 +315,8 @@ function syncPrint() {
 const setPrint = p => { S.print = { ...S.print, [S.side]: { ...S.print[S.side], ...p } }; };
 options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) change(() => { S.side = v; look(v); }); });
 options($('spot'), names(SPOTS), v => change(() => setPrint(SPOTS[v][1]), rebuild));
-for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); rebuild(); }; }
-$('unprint').onclick = () => { prints[S.side]?.pause?.(); prints[S.side] = null; stop(); sync(); rebuild(); };
+for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); movePrints(st.root, S.kind, S.print); }; }
+$('unprint').onclick = () => { remember(); prints[S.side]?.pause?.(); prints[S.side] = null; stop(); sync(); rebuild(); };
 function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; $('guide').hidden = k !== 'camera'; if (k === 'motion') shots(); if (k === 'scene') showPart(); dirty(); }
 options($('tabs'), TABS, show); for (const b of $('tabs').children) { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'pane-' + b.dataset.v); }
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children].filter(b => !b.hidden), n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
@@ -314,24 +329,30 @@ function shots() {
 $('addShot').onclick = () => { change(() => S.shots = [...S.shots, { ...S.view }], shots); if (S.shots.length === 1) say('Now drag to another angle and add it too.'); };
 
 /* ---------- input ---------- */
-const file = $('file'), all = file.accept; function openPicker(only) { file.accept = only || (S.kind === 'logo' ? '.svg,image/svg+xml' : S.kind === 'model' && !surface ? '.glb' : all); file.click(); }
+const file = $('file'), all = file.accept; 
+// iPhones and iPads don't know what a GLB is and grey it out, so there the 3D model picker shows every file.
+const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), GLB = apple ? '' : '.glb,model/gltf-binary';
+function openPicker(only) { file.accept = only ?? (S.kind === 'logo' ? '.svg,image/svg+xml' : S.kind === 'model' && !surface ? GLB : all); file.click(); }
 $('pick').onclick = () => openPicker(); file.onchange = () => { const f = [...file.files]; file.value = ''; if (f.length) addFiles(f); };
 let depth = 0; addEventListener('dragenter', e => { e.preventDefault(); depth++; $('drop').hidden = false; }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').hidden = true; } }); addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 0; $('drop').hidden = true; if (!busy) addFiles([...e.dataTransfer.files]); });
 addEventListener('paste', e => { if (!busy && e.clipboardData?.files.length) addFiles([...e.clipboardData.files]); });
-let before = null, down = [0, 0];
-ctl.addEventListener('start', () => { if (playing) { const v = filmView(playing, t / S.secs), keep = S.view; stop(); goTo(v); S.view = keep; } before = pack(); });
-ctl.addEventListener('change', () => { if (lock) return; if (before && past.at(-1) !== before) { past.push(before); $('undo').disabled = false; } before = null; S.preset = ''; press($('angles'), ''); S.view = liveView(); dirty(); });
-ctl.addEventListener('end', () => { refocus(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {} });
+let before = null, down = [0, 0], halted = null;
+// Dragging during a film carries on from that moment. A tap just stops it and goes back to the chosen view.
+ctl.addEventListener('start', () => { halted = null; if (playing) { const v = filmView(playing, t / S.secs), keep = S.view; stop(); goTo(v); S.view = halted = keep; } before = snap(); });
+ctl.addEventListener('change', () => { if (lock) return; if (before) remember(before); before = null; S.preset = ''; press($('angles'), ''); S.view = liveView(); dirty(); });
+ctl.addEventListener('end', () => { if (halted && before) goTo(halted); refocus(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {} });
 canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 canvas.addEventListener('click', e => {
+  if (halted) { halted = null; return; }
   if (playing || tab === 'place' || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (!h) return;
   if (tab === 'scene' && part3 === 'focus') { focusOn(h); return; }
   if (S.kind === 'model') { const list = [], src = []; st.root.traverse(o => o.isMesh && list.push(o)); model.traverse(o => o.isMesh && src.push(o)); surface = src[list.indexOf(h.object) % src.length]; sync(); say('Part selected. Now add your image.'); }
   else if (h.object.userData.screen) openPicker();
 });
 $('play').onclick = () => playing ? stop() : play();
-$('undo').onclick = () => { const p = past.pop(); if (p) { stop(); restore(p); } $('undo').disabled = !past.length; };
+// Steps that changed nothing, such as tapping the option already chosen, are skipped.
+$('undo').onclick = () => { const now = snap(); let s = past.pop(); while (same(s, now)) s = past.pop(); if (s) { stop(); restore(s); } $('undo').disabled = !past.length; };
 addEventListener('keydown', e => { if ($('out').open) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } else if (e.code === 'Space' && !/BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); $('play').click(); } });
 
 /* ---------- export ---------- */
@@ -345,9 +366,12 @@ $('outClose').onclick = () => { if (busy) cancelled = true; else $('out').close(
 $('out').addEventListener('cancel', e => { if (busy) { e.preventDefault(); cancelled = true; } });
 $('out').addEventListener('close', () => $('outDone').replaceChildren());
 // Videos stand still while an export draws, then carry on.
-let held = [];
-async function begin(title) { held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false; await wait(30); }
-function end() { busy = false; held.forEach(v => v.play().catch(() => {})); held = []; fit(); dirty(); goTo(S.view); }
+let held = [], awake = null;
+const intact = () => { if (st.r.getContext().isContextLost()) throw new Error('graphics reset'); };
+async function begin(title) { held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false;
+  // Keep the screen on, because a phone that goes to sleep stops drawing.
+  navigator.wakeLock?.request('screen').then(l => busy ? awake = l : l.release()).catch(() => {}); await wait(30); }
+function end() { busy = false; awake?.release().catch(() => {}); awake = null; held.forEach(v => v.play().catch(() => {})); held = []; fit(); dirty(); goTo(S.view); }
 async function save(blob, name) {
   const d = await Promise.race([window.claude?.use?.('downloads'), wait(4000)]).catch(() => null); if (d) { await d.save({ filename: name, data: blob }); return; }
   const f = new File([blob], name, { type: blob.type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; }
@@ -363,7 +387,7 @@ async function makeImage() {
   await begin('Making your image');
   try {
     const [w, h] = outSize(+O.res); st.size(w, h); pose(.2); st.aim(live()); const N = window.mcSamples || 160;
-    for (let i = 0; i < N && !cancelled; i++) { st.sample(i); if (i % 6 === 5) { st.r.getContext().finish(); $('bar').value = i / N; await wait(); } }
+    for (let i = 0; i < N && !cancelled; i++) { st.sample(i); if (i % 6 === 5) { st.r.getContext().finish(); $('bar').value = i / N; intact(); await wait(); } }
     if (cancelled) $('out').close(); else { st.present(); const b = await new Promise(r => canvas.toBlob(r, 'image/png')); if (!b) throw new Error('empty'); ready(b, 'motioncrate.png'); }
   } catch (e) { console.error(e); $('out').close(); say("Couldn't make that size on this device. Try HD."); }
   end();
@@ -383,7 +407,7 @@ async function makeFilm() {
       await Promise.all(vids.map(v => new Promise(r => { const to = setTimeout(r, 1500); v.onseeked = () => { clearTimeout(to); r(); }; v.currentTime = (i / fps) % (v.duration || 1); })));
       // Spread the renders over half the frame's time: natural motion blur.
       for (let k = 0; k < N; k++) { const u = clamp((i + .5 * (k / N)) / total, 0, 1); pose(u, true); st.aim(viewOf(filmView(F, u))); st.sample(k, true); }
-      st.present(); const fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) }); enc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close(); if (fail) throw fail;
+      intact(); st.present(); const fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) }); enc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close(); if (fail) throw fail;
       while (enc.encodeQueueSize > 4) await wait(4);
       const left = (performance.now() - began) / (i + 1) * (total - i - 1) / 1000; $('bar').value = (i + 1) / total; if (i > 5) $('busyText').textContent = left > 90 ? `About ${Math.round(left / 60)} minutes left` : `About ${Math.ceil(left)} seconds left`; await wait();
     }
@@ -393,6 +417,8 @@ async function makeFilm() {
 }
 
 /* ---------- start ---------- */
+// Phones sometimes take the graphics memory back while the page is in the background. Light and objects are made again.
+canvas.addEventListener('webglcontextrestored', () => { st.renew(); sync(); rebuild(); shots(); dirty(); });
 async function start(saved) {
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
   try { saved = typeof saved === 'string' ? saved : localStorage.getItem('motioncrate-look-2'); const p = saved && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }

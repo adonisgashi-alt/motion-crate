@@ -51,17 +51,17 @@ export function swatch(back, own) {
 }
 
 const GLSL = `
-  uniform vec3 C[5];uniform vec2 P[5];uniform vec3 fr;varying vec4 q;
+  uniform vec3 C[5];uniform vec2 P[5];uniform vec4 fr;varying vec4 q;
   vec3 back(){
     // The gradient is laid out inside the exported frame, and carries on gently around it.
-    vec2 p=q.xy/q.w;p=vec2(p.x*fr.x,(p.y-fr.z)*fr.y);vec2 o=max(abs(p)-1.,0.);p=clamp(p,-1.,1.)+sign(p)*.6*(1.-exp(-o/.6));
+    vec2 p=q.xy/q.w;p=vec2((p.x-fr.w)*fr.x,(p.y-fr.z)*fr.y);vec2 o=max(abs(p)-1.,0.);p=clamp(p,-1.,1.)+sign(p)*.6*(1.-exp(-o/.6));
     vec3 s=vec3(0.);float t=0.;for(int i=0;i<5;i++){vec2 d=p-P[i];float w=exp(-${TIGHT.toFixed(2)}*dot(d,d));s+=C[i]*w;t+=w;}s/=t;
     vec3 l=vec3(s.x+.3963377774*s.y+.2158037573*s.z,s.x-.1055613458*s.y-.0638541728*s.z,s.x-.0894841775*s.y-1.291485548*s.z);l=l*l*l;
     return clamp(vec3(4.0767416621*l.x-3.3077115913*l.y+.2309699292*l.z,-1.2684380046*l.x+2.6097574011*l.y-.3413193965*l.z,-.0041960863*l.x-.7034186147*l.y+1.707614701*l.z),0.,1.);
   }`;
 export class Backdrop {
   constructor() {
-    const u = this.u = { C: { value: SPOTS.map(() => new THREE.Vector3()) }, P: { value: SPOTS.map(p => new THREE.Vector2(...p)) }, fr: { value: new THREE.Vector3(1, 1, 0) } };
+    const u = this.u = { C: { value: SPOTS.map(() => new THREE.Vector3()) }, P: { value: SPOTS.map(p => new THREE.Vector2(...p)) }, fr: { value: new THREE.Vector4(1, 1, 0, 0) } };
     this.wall = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec4 q;void main(){q=vec4(position.xy,1.,1.);gl_Position=q;}', fragmentShader: GLSL + 'void main(){gl_FragColor=vec4(back(),1.);}' }));
     this.wall.frustumCulled = false; this.wall.renderOrder = -10;
     // A polished floor: the backdrop again, thin enough to let the mirrored devices below show through,
@@ -70,7 +70,7 @@ export class Backdrop {
     this.gloss.rotation.x = -Math.PI / 2; this.gloss.renderOrder = 1; this.moves = false;
   }
   set(back, own) { stops(back, own).forEach((c, i) => this.u.C.value[i].copy(c)); this.moves = isGradient(back); }
-  frame(aspect, { hf, y, a }) { this.u.fr.value.set(aspect / (hf * a), 1 / hf, y); }
+  frame(aspect, { hf, x, y, a }) { this.u.fr.value.set(aspect / (hf * a), 1 / hf, y, x); }
   // During a film a gradient drifts slowly and comes back to where it began, so a loop has no seam.
   // Short films drift less, so the colours never rush.
   drift(u, k = 1) {
