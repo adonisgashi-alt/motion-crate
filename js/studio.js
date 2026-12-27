@@ -84,7 +84,9 @@ export class Studio {
     c.position.copy(v.pos); c.lookAt(v.target); c.updateMatrixWorld(); c.updateProjectionMatrix();
     c.projectionMatrix.elements[8] = -x; c.projectionMatrix.elements[9] = -y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); this.x = x; this.y = y;
     this.F = Math.max(.2, -v.focus.clone().applyMatrix4(c.matrixWorldInverse).z); this.A = this.soft === 'depth' ? v.blur * v.blur * .2 * this.F : 0;
-    const above = c.position.y > this.floor.position.y + .02, gloss = this.surface === 'gloss' && above; this.floor.visible = above; this.back.gloss.visible = this.stands.mirror.visible = gloss; this.back.gloss.position.y = this.floor.position.y - .001;
+    const above = c.position.y > this.floor.position.y + .02, gloss = this.surface === 'gloss' && above; this.floor.visible = above;
+    // The shadow thins out as the camera nears the surface, so going below it doesn't make the shadow blink off.
+    const near = Math.min(1, Math.max(0, (c.position.y - this.floor.position.y) / v.pos.distanceTo(v.target) / .07)); this.floor.material.opacity = .34 * near * near * (3 - 2 * near); this.back.gloss.visible = this.stands.mirror.visible = gloss; this.back.gloss.position.y = this.floor.position.y - .001;
     this.back.frame(c.aspect, { hf, x, y, a });
     // Spot and band: sizes are measured against the frame's shorter side, so every format blurs alike.
     const u = this.add.uniforms, f = v.focus.clone().project(c), least = Math.min(1, a); u.R.value = this.soft === 'spot' || this.soft === 'band' ? v.blur * .055 * hf * least : 0; u.band.value = this.soft === 'band' ? 1 : 0;

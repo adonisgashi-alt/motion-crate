@@ -37,7 +37,7 @@ const poseOf = () => oneWay() ? 'up' : S.pose, tilt = () => POSES[poseOf()][1] *
 const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] === '#') ? S.fin[k] : Object.keys(FINISHES[k])[0];
 
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
-ctl.enableDamping = false; ctl.maxPolarAngle = 100 * D; ctl.zoomSpeed = .7;
+ctl.enableDamping = false; ctl.maxPolarAngle = 178 * D; ctl.zoomSpeed = .7;
 let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, skin = [], size = 2, rise = 1, hinted = false, frame = { hf: 1, x: 0, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
 let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -77,12 +77,12 @@ function rebuild() {
   // Make room for the whole group: its height, its width, and its depth when it lies flat.
   const span = Math.max(w, ...(plinth ? sizes.map(m => m.span) : [])), total = gap * (S.count - 1) + span, deep = poseOf() === 'flat' ? (Math.max(span, ...sizes.map(m => m.d)) + gap * (S.count - 1) * .41) / 1.25 : 0;
   size = Math.max(h + lift, total / (FORMATS[S.format][1] * 1.05), deep, .9); rise = Math.min(1, (h + lift) / size); chosen = Math.min(chosen, S.count - 1);
-  ctl.minDistance = size * .5; ctl.maxDistance = size * 14; ctl.maxPolarAngle = (on === 'float' ? 100 : 89) * D; st.surface = on; st.floor.position.y = on === 'float' ? low - .16 : ground; st.stands.reflect(on === 'gloss', st.root); place();
+  ctl.minDistance = size * .5; ctl.maxDistance = size * 14; st.surface = on; st.floor.position.y = on === 'float' ? low - .16 : ground; st.stands.reflect(on === 'gloss', st.root); place();
 }
 // Put every object where it was dragged and turned to.
 function place() {
   let far = 0; st.root.children.forEach(g => { const { home, face, i } = g.userData, [x = 0, y = 0, z = 0, turn = 0] = S.at[i] || []; g.userData.rest = home.clone().add(new THREE.Vector3(x, standOf() === 'float' ? y : 0, z)); g.userData.turn = face + turn * D; far = Math.max(far, Math.abs(x), Math.abs(z)); });
-  st.reach(far > .4 || size > 3.4); pose(.2); dirty();
+  st.reach(far > .4 || size > 3.4); pose(); dirty();
 }
 // The uploaded videos on show now: on a model's parts, or on the screens.
 function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
@@ -123,9 +123,7 @@ const baseR = () => size * .5 * 1.4 * S.mm / 12;
 const laid = q => { const [x, y, z] = q.map(n => n * rise), a = tilt(); return [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]; };
 const presetView = k => { const [, th, up, z, q = [0, 0, 0]] = ANGLES[k], p = laid(q), ph = poseOf() === 'flat' ? FLAT[k] : up; return { th: th * D, ph: ph * D, z, t: p, f: [p[0], p[1], p[2] + .03] }; };
 function viewOf(v) {
-  const g = new THREE.Vector3(...v.t).multiplyScalar(size), pos = new THREE.Vector3().setFromSphericalCoords(baseR() * v.z, clamp(v.ph, .02, 1.75), v.th).add(g);
-  // The camera never dips under a surface that something stands on.
-  if (standOf() !== 'float') pos.y = Math.max(pos.y, st.floor.position.y + .08);
+  const g = new THREE.Vector3(...v.t).multiplyScalar(size), pos = new THREE.Vector3().setFromSphericalCoords(baseR() * v.z, clamp(v.ph, .02, 178 * D), v.th).add(g);
   return { pos, target: g, focus: new THREE.Vector3(...v.f).multiplyScalar(size), mm: S.mm, blur: S.blur / 100 };
 }
 function liveView() {
@@ -137,7 +135,8 @@ function goTo(v) { const p = viewOf(v); ctl.object.position.copy(p.pos); ctl.tar
 function frames() {
   if (S.move === 'own') return S.shots.length ? S.shots : [S.view]; const v = S.view;
   // The lowest the camera can go and still be above the surface. The whole move eases from there.
-  const low = (ph, z, y) => standOf() === 'float' ? ph : Math.min(ph, Math.max(v.ph, Math.acos(clamp((st.floor.position.y + .08 - y * size) / (baseR() * z), -1, 1))));
+  // If you chose to look from below, the move stays free.
+  const under = viewOf(v).pos.y < st.floor.position.y + .08, low = (ph, z, y) => standOf() === 'float' || under ? ph : Math.min(ph, Math.max(v.ph, Math.acos(clamp((st.floor.position.y + .08 - y * size) / (baseR() * z), -1, 1))));
   // Focus that was tapped stays on that spot. Otherwise it travels with the camera.
   return MOVES[S.move][2].map(([a, b, k, q = [0, 0, 0]]) => [a, b, k, laid(q)]).map(([a, b, k, o]) => ({ th: v.th + a * D, ph: low(clamp(v.ph + b * D, Math.min(.3, v.ph), Math.max(1.7, v.ph)), v.z * k, v.t[1] + o[1]), z: v.z * k, t: v.t.map((x, i) => x + o[i]), f: v.f.map((x, i) => x + (S.pin === null ? o[i] : 0)) }));
 }
@@ -149,17 +148,19 @@ function filmView(F, u) {
   const get = (p, j) => { const v = m => j === undefined ? F[m][p] : F[m][p][j], b = v(i), c = v(i + 1); return cr(i ? v(i - 1) : 2 * b - c, b, c, i + 2 < n ? v(i + 2) : 2 * c - b, k); };
   return { th: get('th'), ph: get('ph'), z: Math.max(.2, get('z')), t: [0, 1, 2].map(j => get('t', j)), f: [0, 1, 2].map(j => get('f', j)) };
 }
-// film: whether this is a moment in a film, or the still picture.
+// film: whether this is a moment in a film, or the still picture. A film ends exactly on the still picture.
+// The gentle floating comes to rest with the camera, except in moves that are made to loop.
+const REST = .2, flow = u => S.move === 'spin' || S.move === 'float' ? u : 1 - (1 - u) ** 1.6;
 const UP = new THREE.Vector3(0, 1, 0);
-function pose(u, film = false) {
+function pose(u = 0, film = false) {
   const lean = tilt(), free = standOf() === 'float';
   st.root.children.forEach(g => {
-    const { rest, turn, i } = g.userData, a = (u + i * .18) * 2 * Math.PI; g.position.copy(rest); g.rotation.set(lean, turn, 0, 'YXZ');
+    const { rest, turn, i } = g.userData, a = (REST + (film ? flow(u) : 0) + i * .18) * 2 * Math.PI; g.position.copy(rest); g.rotation.set(lean, turn, 0, 'YXZ');
     if (free) { g.position.y += Math.sin(a) * .035; g.rotation.x += Math.sin(a + 1) * .02; g.rotation.z = Math.cos(a) * .014; }
     // Several objects turn together, like on a turntable, so they never cross.
     if (S.move === 'spin' && film) { const q = u * 2 * Math.PI; g.rotation.y += q; if (S.count > 1) g.position.applyAxisAngle(UP, q); }
   });
-  st.stands.follow(); st.back.drift(film ? u : 0, Math.min(1, S.secs / 6));
+  st.stands.follow(); st.back.drift(film ? flow(u) : 0, Math.min(1, S.secs / 6));
 }
 const live = () => ({ pos: ctl.object.position, target: ctl.target, focus, mm: S.mm, blur: S.blur / 100 });
 function cast(x, y) { st.root.updateMatrixWorld(true); const r = new THREE.Raycaster(); st.aim(live(), frame); r.setFromCamera(new THREE.Vector2(x, y), st.cam); return r.intersectObjects(st.root.children, true)[0]; }
@@ -190,19 +191,25 @@ function tick(now) {
   if (!hold) requestAnimationFrame(tick);
   const dt = Math.min(.1, (now - last) / 1000); last = now; if (busy) return;
   if (playing) {
-    t += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { stop(); return; } }
-    const n = clamp(Math.floor(13 / cost), 1, 10), t0 = performance.now(), u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
-    for (let i = 0; i < n; i++) st.sample(i); st.present(); marks(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
+    t += dt; age += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { finish(); return; } }
+    // How many renders fit in a frame is settled early on. Changing it later shows as a flicker once the camera slows down.
+    const fit = clamp(Math.floor(13 / cost), 1, 10); if (!pace || age < .6) pace = fit; else if (fit < pace / 2) pace = fit;
+    const n = pace, t0 = performance.now(), u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
+    for (let i = 0; i < n; i++) st.sample(i); st.present(); peek(); marks(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
   } else {
-    marks(); if (videos().some(v => !v.paused)) dirty();
-    if (st.n < 96) { pose(.2); st.aim(live(), frame); const t0 = performance.now(), n = st.n ? 2 : clamp(Math.floor(10 / cost), 1, 6); for (let i = 0; i < n; i++) st.sample(st.n); st.present(); if (st.n < 90) meter(t0, n, dt); }
+    marks(); if (videos().some(v => !v.paused)) { dirty(); settle = 0; }
+    if (st.n < 96) { pose(); st.aim(live(), frame); const t0 = performance.now(), n = st.n ? 2 : clamp(Math.floor(10 / cost), 1, 6); for (let i = 0; i < n; i++) st.sample(st.n);
+      // After a film the last frame stays up until the still picture is as smooth.
+      if (st.n >= settle) { settle = 0; st.present(); peek(); } if (st.n < 90) meter(t0, n, dt); }
   }
 }
 // Rough cost of one render in ms, from how long whole frames take. Keeps slow machines responsive.
 function meter(t0, n, dt) { const cpu = (performance.now() - t0) / n, wall = dt * 1000 > 24 ? dt * 1000 / n : 0; cost += (clamp(Math.max(cpu, wall), 1, 60) - cost) * .12; }
 function icon(on) { $('playIcon').setAttribute('d', on ? 'M7 7h10v10H7z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', on ? 'Stop film' : 'Play film'); }
-function play(n = 0) { playing = frames(); t = 0; loops = n; icon(true); }
-function stop() { if (!playing) return; playing = false; dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
+let pace = 0, age = 0, settle = 0;
+function play(n = 0) { playing = frames(); t = age = pace = settle = 0; loops = n; icon(true); }
+function finish() { stop(); settle = 24; }
+function stop() { settle = 0; if (!playing) return; playing = false; dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
 
 /* ---------- state ---------- */
 const pack = () => JSON.stringify({ ...S, shots: S.shots.map(({ img, ...v }) => v) });
@@ -228,7 +235,7 @@ function sync() {
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
   const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : isGarment(S.kind) ? !!prints[S.side] : art.length > 0; $('pick').dataset.has = has;
   $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : has ? 'Change design' : 'Add your design';
-  $('guide').hidden = tab !== 'camera'; dirty(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {}
+  dirty(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {}
 }
 function change(edit, after) { stop(); $('toast').hidden = true; const f = document.activeElement?.dataset?.v; remember(); edit(); sync(); after?.(); if (f && !document.activeElement?.dataset?.v) $('finish').querySelector(`[data-v="${f}"]`)?.focus({ preventScroll: true }); }
 
@@ -246,7 +253,7 @@ for (const [k, name] of Object.entries(KINDS)) {
 options($('count'), { 1: '1', 2: '2', 3: '3' }, v => change(() => { S.count = +v; S.pin = null; }, () => { rebuild(); goTo(S.view); refocus(); }));
 options($('mood'), names(MOODS), v => change(() => S.mood = v));
 options($('angles'), names(ANGLES), v => change(() => look(v)));
-document.querySelectorAll('[data-set=format]').forEach(b => options(b, names(FORMATS), v => change(() => S.format = v, () => { rebuild(); fit(); goTo(S.view); shots(); })));
+document.querySelectorAll('[data-set=format]').forEach(b => options(b, names(FORMATS), v => change(() => S.format = v, () => { rebuild(); fit(); goTo(S.view); shots(); rehearse(); })));
 options($('move'), names(MOVES), v => { change(() => S.move = v, shots); if (v !== 'own' || S.shots.length > 1) play(); });
 const matched = () => finishOf(S.kind) === 'match' && rebuild();
 const setBack = v => change(() => S.back = v, matched);
@@ -317,12 +324,12 @@ options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) ch
 options($('spot'), names(SPOTS), v => change(() => setPrint(SPOTS[v][1]), rebuild));
 for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); movePrints(st.root, S.kind, S.print); }; }
 $('unprint').onclick = () => { remember(); prints[S.side]?.pause?.(); prints[S.side] = null; stop(); sync(); rebuild(); };
-function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; $('guide').hidden = k !== 'camera'; if (k === 'motion') shots(); if (k === 'scene') showPart(); dirty(); }
+function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; if (k === 'motion') shots(); if (k === 'scene') showPart(); dirty(); }
 options($('tabs'), TABS, show); for (const b of $('tabs').children) { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'pane-' + b.dataset.v); }
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children].filter(b => !b.hidden), n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
 // Views saved for a hand-made camera move.
 function shots() {
-  if (S.move !== 'own') return; const a = FORMATS[S.format][1], w = Math.round(104 * a), W = st.w, H = st.h; if (!busy && S.shots.length) { st.size(w * 2, 208); pose(.2); for (const v of S.shots) { st.aim(viewOf(v)); for (let i = 0; i < 6; i++) st.sample(i); st.present(); const c = v.img = document.createElement('canvas'); c.width = w; c.height = 104; c.getContext('2d').drawImage(canvas, 0, 0, w, 104); } st.size(W, H); st.aim(live(), frame); for (let i = 0; i < 12; i++) st.sample(i); st.present(); }
+  if (S.move !== 'own') return; const a = FORMATS[S.format][1], w = Math.round(104 * a), W = st.w, H = st.h; if (!busy && S.shots.length) { st.size(w * 2, 208); pose(); for (const v of S.shots) { st.aim(viewOf(v)); for (let i = 0; i < 6; i++) st.sample(i); st.present(); const c = v.img = document.createElement('canvas'); c.width = w; c.height = 104; c.getContext('2d').drawImage(canvas, 0, 0, w, 104); } st.size(W, H); st.aim(live(), frame); for (let i = 0; i < 12; i++) st.sample(i); st.present(); }
   $('shots').replaceChildren(...S.shots.map((v, i) => { const d = document.createElement('div'), b = document.createElement('button'), x = document.createElement('button'), m = document.createElement('b'); d.className = 'shot'; b.type = x.type = 'button'; b.setAttribute('aria-label', `Go to view ${i + 1}`); if (v.img) b.append(v.img); b.onclick = () => { stop(); goTo(v); }; m.textContent = '×'; x.className = 'del'; x.append(m); x.setAttribute('aria-label', `Remove view ${i + 1}`); x.onclick = () => { change(() => S.shots = S.shots.filter(q => q !== v), shots); }; d.append(b, x); return d; }));
   $('shots').hidden = !S.shots.length; $('addShot').disabled = S.shots.length > 7; $('addShot').textContent = S.shots.length ? 'Add this view' : 'Start with this view';
 }
@@ -358,17 +365,24 @@ addEventListener('keydown', e => { if ($('out').open) return; if ((e.metaKey || 
 /* ---------- export ---------- */
 const O = { what: 'video', res: '1080' }; let url;
 const mark = () => { press($('what'), O.what); press($('res'), O.res); $('outNote').textContent = O.what === 'video' ? 'Every frame is drawn in full quality, so this can take a few minutes. Keep this page open.' : 'Saves the view you see now.'; };
-options($('what'), { video: 'Video', image: 'Image' }, v => { O.what = v; mark(); }); options($('res'), { 1080: 'HD', 2160: '4K' }, v => { O.res = v; mark(); }); mark();
+options($('what'), { video: 'Video', image: 'Image' }, v => { O.what = v; mark(); rehearse(); }); options($('res'), { 1080: 'HD', 2160: '4K' }, v => { O.res = v; mark(); }); mark();
 function outSize(short) { const a = FORMATS[S.format][1], w = a >= 1 ? short * a : short, h = a >= 1 ? short : short / a; return [Math.round(w / 2) * 2, Math.round(h / 2) * 2]; }
 function part(id) { for (const k of ['outSet', 'outBusy', 'outDone']) $(k).hidden = k !== id; $('outGo').hidden = id === 'outBusy'; $('outClose').textContent = id === 'outBusy' ? 'Cancel' : 'Close'; }
-$('export').onclick = () => { stop(); $('outTitle').textContent = 'Export'; $('outGo').textContent = 'Export'; $('outGo').onclick = () => O.what === 'video' ? makeFilm() : makeImage(); part('outSet'); $('out').showModal(); };
+$('export').onclick = () => { stop(); $('outTitle').textContent = 'Export'; $('outGo').textContent = 'Export'; $('outGo').onclick = () => O.what === 'video' ? makeFilm() : makeImage(); part('outSet'); $('out').showModal(); fit(); rehearse(); };
+// The preview in the export window: a live copy of the framed area, playing the film or holding the still picture.
+const showing = () => $('out').open && !$('outSet').hidden;
+function rehearse() { if (!showing()) return; stop(); if (O.what === 'video' && !calm) play(Infinity); else dirty(); }
+function peek() {
+  if (busy || !showing()) return; const c = $('peek'), W = innerWidth, H = canvas.clientHeight, h = frame.hf * H, w = h * frame.a, k = canvas.width / W, cw = Math.round(w * k), ch = Math.round(h * k);
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } c.getContext('2d').drawImage(canvas, ((1 + frame.x) * W - w) / 2 * k, ((1 - frame.y) * H - h) / 2 * k, w * k, h * k, 0, 0, cw, ch);
+}
 $('outClose').onclick = () => { if (busy) cancelled = true; else $('out').close(); };
 $('out').addEventListener('cancel', e => { if (busy) { e.preventDefault(); cancelled = true; } });
-$('out').addEventListener('close', () => $('outDone').replaceChildren());
+$('out').addEventListener('close', () => { $('outDone').replaceChildren(); if (!busy) stop(); });
 // Videos stand still while an export draws, then carry on.
 let held = [], awake = null;
 const intact = () => { if (st.r.getContext().isContextLost()) throw new Error('graphics reset'); };
-async function begin(title) { held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false;
+async function begin(title) { stop(); held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false;
   // Keep the screen on, because a phone that goes to sleep stops drawing.
   navigator.wakeLock?.request('screen').then(l => busy ? awake = l : l.release()).catch(() => {}); await wait(30); }
 function end() { busy = false; awake?.release().catch(() => {}); awake = null; held.forEach(v => v.play().catch(() => {})); held = []; fit(); dirty(); goTo(S.view); }
@@ -386,7 +400,7 @@ function ready(blob, name) {
 async function makeImage() {
   await begin('Making your image');
   try {
-    const [w, h] = outSize(+O.res); st.size(w, h); pose(.2); st.aim(live()); const N = window.mcSamples || 160;
+    const [w, h] = outSize(+O.res); st.size(w, h); pose(); st.aim(live()); const N = window.mcSamples || 160;
     for (let i = 0; i < N && !cancelled; i++) { st.sample(i); if (i % 6 === 5) { st.r.getContext().finish(); $('bar').value = i / N; intact(); await wait(); } }
     if (cancelled) $('out').close(); else { st.present(); const b = await new Promise(r => canvas.toBlob(r, 'image/png')); if (!b) throw new Error('empty'); ready(b, 'motioncrate.png'); }
   } catch (e) { console.error(e); $('out').close(); say("Couldn't make that size on this device. Try HD."); }
