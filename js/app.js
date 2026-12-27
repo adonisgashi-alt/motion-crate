@@ -5,7 +5,7 @@ import { Studio, MOODS } from './studio.js';
 import { SOLIDS, GRADIENTS, isGradient, known, colourAt, swatch } from './backdrop.js';
 import { Stands, STANDS, POSES } from './stands.js';
 import { build, parseLogo, FINISHES } from './objects.js';
-import { isGarment, readyGarment, printTexture, SPOTS } from './garments.js';
+import { isGarment, readyGarment, printTexture, SPOTS, widest } from './garments.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -38,7 +38,7 @@ const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] ==
 
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 100 * D; ctl.zoomSpeed = .7;
-let art = [], prints = {}, samples = {}, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, rise = 1, hinted = false, frame = { hf: 1, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
+let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, rise = 1, hinted = false, frame = { hf: 1, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
 let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
@@ -50,8 +50,8 @@ function texture(src) {
 }
 const sampleFor = (kind, i) => kind === 'iphone' ? phoneArt(i) : kind === 'ipad' ? padArt() : kind === 'watch' ? watchArt() : wideArt();
 const ratio = s => (s.videoWidth || s.width) / (s.videoHeight || s.height);
-// Clothing shows the sample prints until you add your own to either side.
-const printOf = side => prints.front || prints.back ? prints[side] : samples[side] ||= printArt(side);
+// Clothing shows the sample prints until you add your own to either side. Removing yours then leaves it blank.
+const printOf = side => ownPrints ? prints[side] : samples[side] ||= printArt(side);
 const printTex = side => { const p = printOf(side); return p && printTexture(p, st.r.capabilities.getMaxAnisotropy()); };
 function rebuild() {
   st.root.traverse(o => { if (o.isMesh) { if (S.kind !== 'model' && !o.userData.shared) o.geometry.dispose(); o.material.emissiveMap?.dispose(); o.material.userData.prints?.forEach(t => t?.dispose()); } });
@@ -103,7 +103,7 @@ async function addFiles(files) {
     if (surface.userData.art) surface.material.map.image.pause?.(); const x = texture(media[0]); x.flipY = false; surface.material = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); surface.userData.art = true;
   } else if (media.length && isGarment(kind)) {
     // Two files at once fill the front and the back.
-    const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; });
+    const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
   } else if (media.length) {
     art.forEach(a => a.pause?.()); art = media.slice(0, 3); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) { remember(); S.count = art.length; }
   }
@@ -293,7 +293,9 @@ const TABS = { device: 'Object', print: 'Print', place: 'Place', scene: 'Scene',
 function syncPrint() {
   const on = isGarment(S.kind), p = S.print[S.side]; $('tabs').querySelector('[data-v=print]').hidden = !on; if (!on) { if (tab === 'print') show('device'); return; }
   press($('side'), S.side); press($('spot'), Object.keys(SPOTS).find(k => ['x', 'y', 'w'].every(q => SPOTS[k][1][q] === p[q])) || ''); $('unprint').hidden = !prints[S.side];
-  for (const [id, v, text] of [['printW', p.w * 100, `${Math.round(p.w * 100)} cm`], ['printY', p.y * 100, `${Math.round(p.y * 100)} cm`]]) { const e = $(id); e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); e.nextElementSibling.textContent = text; }
+  // A tall design runs out of cloth before it reaches the chosen width, so show the width it really prints at.
+  const own = printOf(S.side), most = own ? widest(S.kind, S.side, ratio(own)) : Infinity, w = Math.min(p.w, most); $('printW').max = Math.max(5, Math.min(44, Math.ceil(most * 100)));
+  for (const [id, v, text] of [['printW', w * 100, `${Math.round(w * 100)} cm`], ['printY', p.y * 100, `${Math.round(p.y * 100)} cm`]]) { const e = $(id); e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); e.nextElementSibling.textContent = text; }
 }
 const setPrint = p => { S.print = { ...S.print, [S.side]: { ...S.print[S.side], ...p } }; };
 options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) change(() => { S.side = v; look(v); }); });
