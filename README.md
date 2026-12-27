@@ -35,6 +35,7 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 | `js/shapes.js` | Shape helpers used by the models |
 | `js/art.js` | The sample screens shown before you add your own |
 | `models/garments/` | The clothing models, made for Motioncrate from our own sewing patterns |
+| `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | The browser tab and home screen icons |
 | `img/` | Thumbnails in the object picker |
 | `animations/` | The copy-paste animation library, a separate site |
 
