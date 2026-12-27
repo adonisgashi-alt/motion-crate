@@ -1,6 +1,7 @@
 // Devices, modelled in millimetres from Apple's published sizes. No logos or marks.
 // Details Apple doesn't publish (corner radii, lens positions, ports, exact tints) are judged by eye from
 // product photos. Nothing here comes from Apple's own 3D files.
+import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { outline, rounded, solid, slab, face, disc, mesh, strap } from './shapes.js';
 
