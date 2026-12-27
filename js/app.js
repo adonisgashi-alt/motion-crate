@@ -235,7 +235,7 @@ function sync() {
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
   const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : isGarment(S.kind) ? !!prints[S.side] : art.length > 0; $('pick').dataset.has = has;
   $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : has ? 'Change design' : 'Add your design';
-  dirty(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {}
+  dirty();
 }
 function change(edit, after) { stop(); $('toast').hidden = true; const f = document.activeElement?.dataset?.v; remember(); edit(); sync(); after?.(); if (f && !document.activeElement?.dataset?.v) $('finish').querySelector(`[data-v="${f}"]`)?.focus({ preventScroll: true }); }
 
@@ -348,7 +348,7 @@ let before = null, down = [0, 0], halted = null;
 // Dragging during a film carries on from that moment. A tap just stops it and goes back to the chosen view.
 ctl.addEventListener('start', () => { halted = null; if (playing) { const v = filmView(playing, t / S.secs), keep = S.view; stop(); goTo(v); S.view = halted = keep; } before = snap(); });
 ctl.addEventListener('change', () => { if (lock) return; if (before) remember(before); before = null; S.preset = ''; press($('angles'), ''); S.view = liveView(); dirty(); });
-ctl.addEventListener('end', () => { if (halted && before) goTo(halted); refocus(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {} });
+ctl.addEventListener('end', () => { if (halted && before) goTo(halted); refocus(); });
 canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 canvas.addEventListener('click', e => {
   if (halted) { halted = null; return; }
@@ -433,9 +433,11 @@ async function makeFilm() {
 /* ---------- start ---------- */
 // Phones sometimes take the graphics memory back while the page is in the background. Light and objects are made again.
 canvas.addEventListener('webglcontextrestored', () => { st.renew(); sync(); rebuild(); shots(); dirty(); });
+// Every load starts from the defaults. saved is only given when the page is swapped for a newer version while open.
 async function start(saved) {
+  try { localStorage.removeItem('motioncrate-look-2'); } catch {}
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
-  try { saved = typeof saved === 'string' ? saved : localStorage.getItem('motioncrate-look-2'); const p = saved && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
+  try { const p = typeof saved === 'string' && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
   show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left'); $('loading').hidden = true;
   new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); requestAnimationFrame(tick); if (!calm && !saved) setTimeout(() => play(), 700);
   window.claude?.hot?.snapshot?.(pack);
