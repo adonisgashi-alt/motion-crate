@@ -31,6 +31,8 @@ export function printTexture(src, max) {
   t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = !t.isVideoTexture; t.minFilter = t.isVideoTexture ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = max; t.needsUpdate = true; return t;
 }
 let none; const empty = () => { if (!none) { none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true; } return none; };
+// The widest a design of this shape (width / height) can be before it is too tall for the garment, in metres.
+export const widest = (k, side, shape) => SPEC[k].room[side === 'back' ? 1 : 0] * shape;
 // Centre and size of a print on its panel.
 function place(tex, spot, neck, room) {
   if (!tex) return new THREE.Vector4(0, 0, 1, 1); const im = tex.image, a = (im.videoWidth || im.width) / (im.videoHeight || im.height), w = Math.min(spot.w, room * a), h = w / a;
