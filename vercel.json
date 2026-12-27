@@ -1,8 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "trailingSlash": true,
   "redirects": [
-    { "source": "/component.html", "destination": "/animations/component.html", "permanent": false },
-    { "source": "/donate.html", "destination": "/animations/donate.html", "permanent": false }
+    { "source": "/animations", "destination": "https://old.motioncrate.dev/", "permanent": false },
+    { "source": "/animations/:path*", "destination": "https://old.motioncrate.dev/:path*", "permanent": false },
+    { "source": "/component.html", "destination": "https://old.motioncrate.dev/component.html", "permanent": false },
+    { "source": "/donate.html", "destination": "https://old.motioncrate.dev/donate.html", "permanent": false }
   ]
 }

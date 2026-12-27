@@ -32,7 +32,7 @@ npx serve .
 | `app.js` | Gallery, search, previews, code export |
 | `donate.js` | Donate page rendering |
 
-The live site is [motioncrate.dev/animations/](https://motioncrate.dev/animations/). To rename the project, change `name` in `config.js`.
+The live site is [old.motioncrate.dev](https://old.motioncrate.dev/). To rename the project, change `name` in `config.js`.
 
 ## License
 
