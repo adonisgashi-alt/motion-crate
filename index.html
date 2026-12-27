@@ -15,6 +15,8 @@
 <body>
 <canvas id="view" tabindex="0" aria-label="3D view. Drag to turn, scroll or pinch to zoom."></canvas>
 <div id="guide" hidden><i></i><i></i><i></i><i></i></div>
+<div id="pins"></div>
+<i id="ring" hidden></i>
 <header>
   <h1>Motioncrate</h1>
   <button id="undo" type="button" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5 4 9l4.5 4.5M4.500 9H14a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
@@ -32,21 +34,36 @@
     <label class="slide" for="printW"><span>Width</span><input id="printW" type="range" min="4" max="44" step="1"><output></output></label>
     <label class="slide" for="printY"><span>Below collar</span><input id="printY" type="range" min="1" max="40" step="1"><output></output></label>
   </div>
+  <div class="pane" id="pane-place" role="tabpanel" aria-label="Place" hidden>
+    <div id="stands" role="group" aria-label="Stands on"></div>
+    <div class="seg fill" id="poses" role="group" aria-label="Pose"></div>
+    <div class="turnRow"><label class="slide" for="turn"><span>Turn</span><input id="turn" type="range" min="-180" max="180" step="1"></label><button id="home" type="button">Reset</button></div>
+  </div>
   <div class="pane" id="pane-scene" role="tabpanel" aria-label="Scene" hidden>
-    <div class="dots big scroll" id="backdrop"></div>
-    <div class="seg fill" id="mood" role="group" aria-label="Light"></div>
-    <label class="slide" for="angle"><span>Light direction</span><input id="angle" type="range" min="-180" max="180" step="1"></label>
+    <div class="seg fill" id="sceneParts" role="group" aria-label="Part of the scene"></div>
+    <div class="sub" id="scene-back">
+      <div class="scroll" id="grads" role="group" aria-label="Gradients"><div id="mix" hidden></div></div>
+      <div class="dots big scroll" id="backdrop" role="group" aria-label="Colours"></div>
+    </div>
+    <div class="sub" id="scene-light" hidden>
+      <div class="seg fill" id="mood" role="group" aria-label="Light"></div>
+      <label class="slide" for="angle"><span>Light direction</span><input id="angle" type="range" min="-180" max="180" step="1"></label>
+    </div>
+    <div class="sub" id="scene-focus" hidden>
+      <div class="seg fill" id="soft" role="group" aria-label="Focus blur"></div>
+      <label class="slide" id="blurRow" for="blur"><span>Amount</span><input id="blur" type="range" min="0" max="100" step="1"></label>
+      <p class="note" id="blurNote">Everything is sharp.</p>
+    </div>
   </div>
   <div class="pane" id="pane-camera" role="tabpanel" aria-label="Camera" hidden>
     <div class="seg fill" id="angles" role="group" aria-label="Angle"></div>
     <div class="seg fill" data-set="format" role="group" aria-label="Shape"></div>
-    <div class="pair"><label class="slide" for="mm"><span>Lens</span><input id="mm" type="range" min="24" max="120" step="1"></label>
-    <label class="slide" for="blur"><span>Blur</span><input id="blur" type="range" min="0" max="100" step="1"></label></div>
+    <label class="slide" for="mm"><span>Lens</span><input id="mm" type="range" min="24" max="120" step="1"></label>
   </div>
   <div class="pane" id="pane-motion" role="tabpanel" aria-label="Motion" hidden>
     <div class="chips scroll" id="move"></div>
     <div id="own" hidden><div id="shots" class="scroll"></div><button id="addShot" type="button">Add this view</button></div>
-    <p id="moveNote"></p>
+    <p class="note" id="moveNote"></p>
     <label class="slide" for="secs"><span>Length</span><input id="secs" type="range" min="2" max="15" step="0.5"><output></output></label>
   </div>
   <nav>

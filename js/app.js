@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Studio, MOODS } from './studio.js';
+import { SOLIDS, GRADIENTS, isGradient, known, colourAt, swatch } from './backdrop.js';
+import { Stands, STANDS, POSES } from './stands.js';
 import { build, parseLogo, FINISHES } from './objects.js';
 import { isGarment, readyGarment, printTexture, SPOTS } from './garments.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
@@ -9,9 +11,11 @@ import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
 const KINDS = { iphone: 'iPhone', ipad: 'iPad', macbook: 'MacBook', imac: 'iMac', watch: 'Watch', tee: 'T-shirt', crew: 'Sweatshirt', hoodie: 'Hoodie', panel: 'Image', logo: 'Logo', model: '3D model' };
 const GROUNDED = { macbook: 1, imac: 1 };
-const BACKS = { '#f0f0f2': 'Light grey', '#ffffff': 'White', '#e9dfd2': 'Sand', '#f6c9d4': 'Pink', '#ffcf33': 'Yellow', '#ff6a3d': 'Orange', '#a9d3f2': 'Sky', '#1f5eff': 'Blue', '#1f7a4d': 'Green', '#5a2338': 'Wine', '#1b2a5c': 'Navy', '#17181b': 'Black' };
+const FOCUS = { off: 'Off', depth: 'Depth', spot: 'Circle', band: 'Strip' };
 const FORMATS = { '16:9': ['Wide', 16 / 9], '1:1': ['Square', 1], '4:5': ['Portrait', 4 / 5], '9:16': ['Story', 9 / 16] };
 // A view is an angle around, an angle from above, a distance, and a look-at point, all relative to the object's size.
+// Something lying flat is seen best from higher up, so it has its own angles from above.
+const FLAT = { front: 34, left: 48, right: 48, above: 4, close: 44, back: 48 };
 const ANGLES = { front: ['Front', 0, 87, 1], left: ['Left', -34, 79, 1], right: ['Right', 34, 79, 1], above: ['Above', -24, 50, 1.02], close: ['Close', 36, 74, .5, [.06, .2, 0]], back: ['Back', 152, 80, 1] };
 // Each move is a list of offsets from the chosen view. It always ends on that view.
 const MOVES = {
@@ -24,12 +28,17 @@ const MOVES = {
   float: ['Still', 'The camera holds still on your angle.', [[0, 0, 1]]],
   own: ['Your own', '', null],
 };
-const S = { kind: 'iphone', fin: {}, count: 1, back: '#f0f0f2', mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [], side: 'front', print: { front: { ...SPOTS.centre[1] }, back: { ...SPOTS.large[1] } } };
+const S = { kind: 'iphone', fin: {}, count: 1, back: '#f0f0f2', mix: ['#5b7ff0', '#ff9fb0', '#ffd9a0'], stand: 'auto', pose: 'up', at: [], soft: 'depth', pin: null, mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [], side: 'front', print: { front: { ...SPOTS.centre[1] }, back: { ...SPOTS.large[1] } } };
+// Laptops and desktops stand on the floor until told otherwise. Everything else floats.
+const standOf = () => S.stand === 'auto' ? GROUNDED[S.kind] ? 'floor' : 'float' : S.stand;
+// Laptops, desktops and clothing only make sense upright.
+const oneWay = () => GROUNDED[S.kind] || isGarment(S.kind);
+const poseOf = () => oneWay() ? 'up' : S.pose, tilt = () => POSES[poseOf()][1] * D, tone = (y = 0, x = 0) => colourAt(S.back, S.mix, x, y);
 const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] === '#') ? S.fin[k] : Object.keys(FINISHES[k])[0];
 
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 100 * D; ctl.zoomSpeed = .7;
-let art = [], prints = {}, samples = {}, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, frame = { hf: 1, y: 0 }, tab = 'device';
+let art = [], prints = {}, samples = {}, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, rise = 1, hinted = false, frame = { hf: 1, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
 let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
@@ -46,19 +55,34 @@ const printOf = side => prints.front || prints.back ? prints[side] : samples[sid
 const printTex = side => { const p = printOf(side); return p && printTexture(p, st.r.capabilities.getMaxAnisotropy()); };
 function rebuild() {
   st.root.traverse(o => { if (o.isMesh) { if (S.kind !== 'model' && !o.userData.shared) o.geometry.dispose(); o.material.emissiveMap?.dispose(); o.material.userData.prints?.forEach(t => t?.dispose()); } });
-  st.root.clear(); const made = [];
+  st.stands.clear(); st.root.clear(); const made = [], on = standOf(), lean = tilt();
   for (let i = 0; i < S.count; i++) {
     // A pair of garments shows the front of one and the back of the other.
     if (isGarment(S.kind)) { made.push(build(S.kind, { finish: finishOf(S.kind), front: printTex('front'), back: printTex('back'), print: S.print, flip: i % 2 === 1 })); continue; }
     const src = art.length ? art[i % art.length] : sampleFor(S.kind, i);
     // A wide design turns a phone or tablet on its side.
     const turned = art.length > 0 && ratio(src) > 1.15 && (S.kind === 'iphone' || S.kind === 'ipad');
-    made.push(build(S.kind, { tex: texture(src), finish: finishOf(S.kind), backdrop: S.back, shapes: logoArt, source: model, turned }));
+    made.push(build(S.kind, { tex: texture(src), finish: finishOf(S.kind), backdrop: tone(), shapes: logoArt, source: model, turned }));
   }
-  const w = Math.max(...made.map(m => m.w)), h = Math.max(...made.map(m => m.h)), gap = w * (S.kind === 'iphone' ? 1.22 : 1.09);
-  made.forEach((m, i) => { const x = i - (S.count - 1) / 2, side = Math.abs(x); m.group.position.set(x * gap, 0, -side * side * .45); m.group.rotation.y = -x * 16 * D; Object.assign(m.group.userData, { rest: m.group.position.clone(), turn: m.group.rotation.y, i }); st.root.add(m.group); });
-  const total = gap * (S.count - 1) + w; size = Math.max(h, total / (FORMATS[S.format][1] * 1.05), .9);
-  ctl.minDistance = size * .5; ctl.maxDistance = size * 14; st.floor.position.y = made[0].floor ?? -h / 2 - .16; dirty();
+  // Pose each one, then measure it, so it rests exactly on whatever it stands on.
+  const sizes = made.map(m => { m.group.rotation.set(lean, 0, 0, 'YXZ'); return Stands.measure(m.group, on); });
+  const w = Math.max(...made.map(m => m.w)), h = Math.max(...made.map(m => m.h)), plinth = on === 'block' || on === 'round';
+  const gap = Math.max(w * (S.kind === 'iphone' ? 1.22 : 1.09), plinth ? Math.max(...sizes.map(m => m.span + (on === 'block' ? m.deep * .14 : 0))) + .14 : 0), tall = made.map((m, i) => Stands.height(on, i, S.count));
+  const lift = Math.max(...tall) * .5, low = Math.min(...sizes.map(m => m.b.min.y)), ground = low + lift - Math.max(...tall);
+  made.forEach((m, i) => {
+    const x = i - (S.count - 1) / 2, side = Math.abs(x), g = m.group; st.stands.put(g, on, sizes[i], tall[i], lean > -1 ? lean : 0);
+    g.position.set(x * gap, on === 'float' ? 0 : ground + tall[i] - sizes[i].b.min.y, -side * side * .45); g.rotation.y = -x * 16 * D;
+    Object.assign(g.userData, { home: g.position.clone(), face: g.rotation.y, i }); st.root.add(g);
+  });
+  // Make room for the whole group: its height, its width, and its depth when it lies flat.
+  const span = Math.max(w, ...(plinth ? sizes.map(m => m.span) : [])), total = gap * (S.count - 1) + span, deep = poseOf() === 'flat' ? (Math.max(span, ...sizes.map(m => m.d)) + gap * (S.count - 1) * .41) / 1.25 : 0;
+  size = Math.max(h + lift, total / (FORMATS[S.format][1] * 1.05), deep, .9); rise = Math.min(1, (h + lift) / size); chosen = Math.min(chosen, S.count - 1);
+  ctl.minDistance = size * .5; ctl.maxDistance = size * 14; ctl.maxPolarAngle = (on === 'float' ? 100 : 89) * D; st.surface = on; st.floor.position.y = on === 'float' ? low - .16 : ground; st.stands.reflect(on === 'gloss', st.root); place();
+}
+// Put every object where it was dragged and turned to.
+function place() {
+  let far = 0; st.root.children.forEach(g => { const { home, face, i } = g.userData, [x = 0, y = 0, z = 0, turn = 0] = S.at[i] || []; g.userData.rest = home.clone().add(new THREE.Vector3(x, standOf() === 'float' ? y : 0, z)); g.userData.turn = face + turn * D; far = Math.max(far, Math.abs(x), Math.abs(z)); });
+  st.reach(far > .4 || size > 3.4); pose(.2); dirty();
 }
 // The uploaded videos on show now: on a model's parts, or on the screens.
 function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
@@ -84,13 +108,20 @@ async function addFiles(files) {
     art.forEach(a => a.pause?.()); art = media.slice(0, 3); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) { remember(); S.count = art.length; }
   }
   if (kind !== S.kind) { remember(); S.kind = kind; if (kind === 'model') { S.count = 1; say('Tap any part of your model, then add an image to it.'); } }
-  sync(); rebuild(); goTo(S.view);
+  sync(); rebuild(); goTo(S.view); refocus();
 }
 
 /* ---------- camera ---------- */
 const baseR = () => size * .5 * 1.4 * S.mm / 12;
-const presetView = k => { const [, th, ph, z, p = [0, 0, 0]] = ANGLES[k]; return { th: th * D, ph: ph * D, z, t: p, f: [p[0], p[1], .03] }; };
-function viewOf(v) { const g = new THREE.Vector3(...v.t).multiplyScalar(size); return { pos: new THREE.Vector3().setFromSphericalCoords(baseR() * v.z, clamp(v.ph, .02, 1.75), v.th).add(g), target: g, focus: new THREE.Vector3(...v.f).multiplyScalar(size), mm: S.mm, blur: S.blur / 100 }; }
+// Scale an offset to the object's own height, then turn it from an upright object's face into one on the same object leaning or lying down.
+const laid = q => { const [x, y, z] = q.map(n => n * rise), a = tilt(); return [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]; };
+const presetView = k => { const [, th, up, z, q = [0, 0, 0]] = ANGLES[k], p = laid(q), ph = poseOf() === 'flat' ? FLAT[k] : up; return { th: th * D, ph: ph * D, z, t: p, f: [p[0], p[1], p[2] + .03] }; };
+function viewOf(v) {
+  const g = new THREE.Vector3(...v.t).multiplyScalar(size), pos = new THREE.Vector3().setFromSphericalCoords(baseR() * v.z, clamp(v.ph, .02, 1.75), v.th).add(g);
+  // The camera never dips under a surface that something stands on.
+  if (standOf() !== 'float') pos.y = Math.max(pos.y, st.floor.position.y + .08);
+  return { pos, target: g, focus: new THREE.Vector3(...v.f).multiplyScalar(size), mm: S.mm, blur: S.blur / 100 };
+}
 function liveView() {
   const s = new THREE.Spherical().setFromVector3(ctl.object.position.clone().sub(ctl.target)), near = S.view.th; let th = s.theta;
   while (th - near > Math.PI) th -= 2 * Math.PI; while (near - th > Math.PI) th += 2 * Math.PI;
@@ -99,7 +130,10 @@ function liveView() {
 function goTo(v) { const p = viewOf(v); ctl.object.position.copy(p.pos); ctl.target.copy(p.target); focus.copy(p.focus); lock = true; ctl.update(); lock = false; S.view = v; dirty(); }
 function frames() {
   if (S.move === 'own') return S.shots.length ? S.shots : [S.view]; const v = S.view;
-  return MOVES[S.move][2].map(([a, b, k, o = [0, 0, 0]]) => ({ th: v.th + a * D, ph: clamp(v.ph + b * D, .3, 1.7), z: v.z * k, t: v.t.map((x, i) => x + o[i]), f: v.f.map((x, i) => x + o[i]) }));
+  // The lowest the camera can go and still be above the surface. The whole move eases from there.
+  const low = (ph, z, y) => standOf() === 'float' ? ph : Math.min(ph, Math.max(v.ph, Math.acos(clamp((st.floor.position.y + .08 - y * size) / (baseR() * z), -1, 1))));
+  // Focus that was tapped stays on that spot. Otherwise it travels with the camera.
+  return MOVES[S.move][2].map(([a, b, k, q = [0, 0, 0]]) => [a, b, k, laid(q)]).map(([a, b, k, o]) => ({ th: v.th + a * D, ph: low(clamp(v.ph + b * D, Math.min(.3, v.ph), Math.max(1.7, v.ph)), v.z * k, v.t[1] + o[1]), z: v.z * k, t: v.t.map((x, i) => x + o[i]), f: v.f.map((x, i) => x + (S.pin === null ? o[i] : 0)) }));
 }
 const cr = (a, b, c, d, u) => .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u);
 function filmView(F, u) {
@@ -109,15 +143,30 @@ function filmView(F, u) {
   const get = (p, j) => { const v = m => j === undefined ? F[m][p] : F[m][p][j], b = v(i), c = v(i + 1); return cr(i ? v(i - 1) : 2 * b - c, b, c, i + 2 < n ? v(i + 2) : 2 * c - b, k); };
   return { th: get('th'), ph: get('ph'), z: Math.max(.2, get('z')), t: [0, 1, 2].map(j => get('t', j)), f: [0, 1, 2].map(j => get('f', j)) };
 }
-function pose(u) {
+// film: whether this is a moment in a film, or the still picture.
+const UP = new THREE.Vector3(0, 1, 0);
+function pose(u, film = false) {
+  const lean = tilt(), free = standOf() === 'float';
   st.root.children.forEach(g => {
-    const { rest, turn, i } = g.userData, a = (u + i * .18) * 2 * Math.PI; g.position.copy(rest); g.rotation.set(0, turn, 0);
-    if (!GROUNDED[S.kind]) { g.position.y += Math.sin(a) * .035; g.rotation.x = Math.sin(a + 1) * .02; g.rotation.z = Math.cos(a) * .014; }
-    if (S.move === 'spin' && playing | busy) g.rotation.y += u * 2 * Math.PI;
+    const { rest, turn, i } = g.userData, a = (u + i * .18) * 2 * Math.PI; g.position.copy(rest); g.rotation.set(lean, turn, 0, 'YXZ');
+    if (free) { g.position.y += Math.sin(a) * .035; g.rotation.x += Math.sin(a + 1) * .02; g.rotation.z = Math.cos(a) * .014; }
+    // Several objects turn together, like on a turntable, so they never cross.
+    if (S.move === 'spin' && film) { const q = u * 2 * Math.PI; g.rotation.y += q; if (S.count > 1) g.position.applyAxisAngle(UP, q); }
   });
+  st.stands.follow(); st.back.drift(film ? u : 0, Math.min(1, S.secs / 6));
 }
 const live = () => ({ pos: ctl.object.position, target: ctl.target, focus, mm: S.mm, blur: S.blur / 100 });
-function cast(x, y) { const r = new THREE.Raycaster(); st.aim(live(), frame); r.setFromCamera(new THREE.Vector2(x, y), st.cam); return r.intersectObjects(st.root.children, true)[0]; }
+function cast(x, y) { st.root.updateMatrixWorld(true); const r = new THREE.Raycaster(); st.aim(live(), frame); r.setFromCamera(new THREE.Vector2(x, y), st.cam); return r.intersectObjects(st.root.children, true)[0]; }
+const which = o => { while (o.parent !== st.root) o = o.parent; return o.userData.i; };
+// Focus follows whatever sits in the middle of the frame, or the object closest to the camera, until a spot is tapped.
+function refocus() {
+  if (S.pin !== null) return; const h = cast(0, frame.y);
+  // With two side by side, the middle of the frame can graze the far one, so its centre has to be there too.
+  const mid = h && (S.count === 1 || Math.abs(st.root.children[which(h.object)].position.clone().project(st.cam).x) * st.cam.aspect < .12 * frame.hf);
+  if (mid) focus.copy(h.point); else { const near = [...st.root.children].sort((a, b) => a.position.distanceTo(ctl.object.position) - b.position.distanceTo(ctl.object.position))[0]; if (near) focus.copy(near.position); }
+  S.view = { ...S.view, f: focus.toArray().map(v => v / size) }; dirty();
+}
+function look(k) { S.preset = k; S.pin = null; goTo(presetView(k)); refocus(); }
 
 /* ---------- drawing ---------- */
 function dirty() { st.n = 0; }
@@ -125,7 +174,7 @@ function dirty() { st.n = 0; }
 function fit() {
   const W = innerWidth, H = canvas.clientHeight || innerHeight, dock = H - $('dock').getBoundingClientRect().top; document.documentElement.style.setProperty('--dock', dock + 'px');
   const top = 64, room = Math.max(90, H - dock - 70 - top), a = FORMATS[S.format][1], w = Math.min(W - 32, room * a), h = w / a, cy = top + room / 2; frame = { hf: h / H, y: 1 - 2 * cy / H };
-  Object.assign($('guide').style, { left: (W - w) / 2 + 'px', top: cy - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+  Object.assign($('guide').style, { left: (W - w) / 2 + 'px', top: cy - h / 2 + 'px', width: w + 'px', height: h + 'px' }); frame.a = a;
   if (busy) return; let k = Math.min(devicePixelRatio || 1, 2); k = Math.min(k, Math.sqrt((matchMedia('(pointer:coarse)').matches ? 1.3e6 : 1.9e6) / (W * H))); st.size(W * k, H * k);
 }
 let last = performance.now();
@@ -134,10 +183,10 @@ function tick(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; if (busy) return;
   if (playing) {
     t += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { stop(); return; } }
-    const n = clamp(Math.floor(13 / cost), 1, 10), t0 = performance.now(), u = t / S.secs; pose(u); st.aim(viewOf(filmView(playing, u)), frame);
-    for (let i = 0; i < n; i++) st.sample(i); st.present(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
+    const n = clamp(Math.floor(13 / cost), 1, 10), t0 = performance.now(), u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
+    for (let i = 0; i < n; i++) st.sample(i); st.present(); marks(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
   } else {
-    if (videos().some(v => !v.paused)) dirty();
+    marks(); if (videos().some(v => !v.paused)) dirty();
     if (st.n < 96) { pose(.2); st.aim(live(), frame); const t0 = performance.now(), n = st.n ? 2 : clamp(Math.floor(10 / cost), 1, 6); for (let i = 0; i < n; i++) st.sample(st.n); st.present(); if (st.n < 90) meter(t0, n, dt); }
   }
 }
@@ -153,13 +202,14 @@ function remember() { const p = pack(); if (past.at(-1) !== p) past.push(p); if 
 function restore(p) { Object.assign(S, JSON.parse(p)); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots(); }
 const press = (box, v) => { for (const b of box.children) if (b.dataset.v !== undefined) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
 function sync() {
-  const root = document.documentElement, c = new THREE.Color(S.back), lum = .2126 * c.r + .7152 * c.g + .0722 * c.b;
-  root.style.setProperty('--stage', Studio.edge(S.back)); root.style.setProperty('--on', lum > .2 ? '#1d1d1f' : '#fff');
-  st.backdrop(S.back); st.mood(S.mood, S.angle); st.show.uniforms.grain.value = 0;
-  press($('things'), S.kind); press($('count'), S.count); press($('backdrop'), S.back); press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
+  const root = document.documentElement, c = tone(1), lum = .2126 * c.r + .7152 * c.g + .0722 * c.b, glow = isGradient(S.back);
+  root.style.setProperty('--stage', Studio.edge(tone())); root.style.setProperty('--on', lum > .2 ? '#1d1d1f' : '#fff');
+  st.soft = S.soft; st.backdrop(S.back, S.mix, tone(-.7)); st.mood(S.mood, S.angle, glow ? [tone(.5, -.8), tone(-.8, .5)] : null); st.show.uniforms.grain.value = 0;
+  press($('things'), S.kind); press($('count'), S.count); press($('backdrop'), S.back); press($('grads'), S.back); $('mix').hidden = S.back !== 'g:own'; $('grads').querySelector('[data-v="g:own"] i').style.background = swatch('g:own', S.mix); [...$('mix').querySelectorAll('input')].forEach((i, k) => { i.value = S.mix[k]; i.previousElementSibling.style.background = S.mix[k]; });
+  press($('stands'), standOf()); press($('poses'), S.pose); $('poses').hidden = !!oneWay(); press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
   const fs = FINISHES[S.kind], cur = finishOf(S.kind); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf(S.kind)) change(() => S.fin = { ...S.fin, [S.kind]: k }, rebuild); }))); if (isGarment(S.kind)) $('finish').append(anyColour(cur[0] === '#' ? cur : '#7a5cff', cur[0] === '#', c => { S.fin = { ...S.fin, [S.kind]: c }; $('finishName').textContent = 'Your colour'; rebuild(); }, sync)); press($('finish'), cur); $('finishName').textContent = fs[cur]?.name || 'Your colour'; syncPrint();
   $('count').hidden = S.kind === 'model';
-  for (const id of ['angle', 'mm', 'blur', 'secs']) { const e = $(id); e.value = S[id]; e.style.setProperty('--p', (S[id] - e.min) / (e.max - e.min) * 100 + '%'); } $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
+  for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { const e = $(id), v = id === 'turn' ? S.at[chosen]?.[3] || 0 : S[id]; e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); } $('home').disabled = !S.at.some(a => a?.some(v => v)); $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
   const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : isGarment(S.kind) ? !!prints[S.side] : art.length > 0; $('pick').dataset.has = has;
   $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : has ? 'Change design' : 'Add your design';
@@ -174,20 +224,71 @@ function anyColour(value, on, input, done) { const l = document.createElement('l
 const options = (box, map, on) => box.append(...Object.entries(map).map(([v, name]) => button(v, name, () => on(v))));
 const names = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.name || v[0]]));
 for (const [k, name] of Object.entries(KINDS)) {
-  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || S.kind === 'model')) { openPicker('.glb'); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; rebuild(); goTo(S.view); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
+  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || S.kind === 'model')) { openPicker('.glb'); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; S.pin = null; rebuild(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
   if (k === 'model') b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM3.500 7.300 12 12l8.500-4.700M12 12v9.500"/></svg>');
   else { const im = new Image(); im.src = `img/${k}.png`; im.alt = ''; b.prepend(im); } $('things').append(b);
 }
-options($('count'), { 1: '1', 2: '2', 3: '3' }, v => change(() => S.count = +v, () => { rebuild(); goTo(S.view); }));
+options($('count'), { 1: '1', 2: '2', 3: '3' }, v => change(() => { S.count = +v; S.pin = null; }, () => { rebuild(); goTo(S.view); refocus(); }));
 options($('mood'), names(MOODS), v => change(() => S.mood = v));
-options($('angles'), names(ANGLES), v => change(() => { S.preset = v; goTo(presetView(v)); }));
+options($('angles'), names(ANGLES), v => change(() => look(v)));
 document.querySelectorAll('[data-set=format]').forEach(b => options(b, names(FORMATS), v => change(() => S.format = v, () => { rebuild(); fit(); goTo(S.view); shots(); })));
 options($('move'), names(MOVES), v => { change(() => S.move = v, shots); if (v !== 'own' || S.shots.length > 1) play(); });
-const setBack = v => change(() => S.back = v, () => finishOf(S.kind) === 'match' && rebuild());
-for (const [c, name] of Object.entries(BACKS)) $('backdrop').append(dot(c, name, c, () => setBack(c)));
-$('backdrop').append(anyColour('#a9d3f2', false, c => { S.back = c; sync(); }, () => finishOf(S.kind) === 'match' && rebuild()));
-for (const id of ['angle', 'mm', 'blur', 'secs']) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
-const TABS = { device: 'Object', print: 'Print', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
+const matched = () => finishOf(S.kind) === 'match' && rebuild();
+const setBack = v => change(() => S.back = v, matched);
+// A colour well: a swatch with the system colour picker behind it.
+function well(name, fill, value, set) {
+  const l = document.createElement('label'), i = document.createElement('input'), d = document.createElement('i'); d.style.background = fill; i.type = 'color'; i.value = value; i.setAttribute('aria-label', name); l.title = name;
+  i.onclick = remember; i.oninput = () => { stop(); set(i.value); sync(); }; i.onchange = matched; l.append(d, i); return l;
+}
+for (const [c, name] of Object.entries(SOLIDS)) $('backdrop').append(dot(c, name, c, () => setBack(c)));
+$('backdrop').append(well('Any colour', 'conic-gradient(#ff5a4a,#ffd31f,#3dbb6c,#28a7ff,#7a5cff,#ff5a4a)', '#a9d3f2', v => S.back = v));
+for (const [k, [name]] of Object.entries(GRADIENTS)) $('grads').append(dot('g:' + k, name, swatch('g:' + k), () => setBack('g:' + k)));
+$('grads').append(dot('g:own', 'Mix your own', swatch('g:own', S.mix), () => { setBack('g:own'); $('mix').scrollIntoView({ block: 'nearest', inline: 'end', behavior: calm ? 'auto' : 'smooth' }); }), $('mix'));
+['First', 'Second', 'Third'].forEach((n, k) => $('mix').append(well(n + ' colour', S.mix[k], S.mix[k], v => S.mix = S.mix.map((c, i) => i === k ? v : c))));
+// The Scene tab holds three small panes.
+options($('sceneParts'), { back: 'Background', light: 'Light', focus: 'Focus blur' }, v => { part3 = v; showPart(); });
+function showPart() { press($('sceneParts'), part3); for (const k of ['back', 'light', 'focus']) $('scene-' + k).hidden = k !== part3; }
+options($('soft'), FOCUS, v => { if (v === S.soft) return; change(() => { S.soft = v; if (v !== 'off' && S.blur < 30) S.blur = 50; }); if (v !== 'off' && !hinted) { hinted = true; say('Tap a device to choose what stays sharp.'); } });
+
+/* ---------- placing ---------- */
+const ART = { float: '<path d="M8.500 3.500h7v11h-7z"/><path d="M8 20.500h8" stroke-dasharray="1.500 2"/>', floor: '<path d="M8.500 6.500h7v11h-7zM3 17.500h18"/>', gloss: '<path d="M8.500 3h7v9.500h-7zM3 12.500h18"/><path d="M8.500 15.500v5.500m7-5.500v5.500" stroke-dasharray="1.800 1.800"/>', block: '<path d="M9.500 3h5v9h-5zM5 12h14v8.500H5z"/>', round: '<path d="M9.500 2.500h5v9h-5z"/><ellipse cx="12" cy="13" rx="8" ry="2.500"/><path d="M4 13v5.500c0 1.400 3.600 2.500 8 2.500s8-1.100 8-2.500V13"/>' };
+for (const [k, name] of Object.entries(STANDS)) { const b = button(k, name, () => change(() => { S.stand = k; S.pin = null; }, () => { rebuild(); goTo(S.view); refocus(); })); b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ART[k]}</svg>`); $('stands').append(b); }
+// Lying down or getting up changes which angles make sense, so the camera moves to the matching one.
+options($('poses'), names(POSES), v => { const was = poseOf() === 'flat'; change(() => { S.pose = v; S.pin = null; }, () => { rebuild(); if (was !== (v === 'flat')) look(S.preset || 'left'); else { goTo(S.view); refocus(); } }); });
+function shift(i, d) {
+  const old = S.at[i] || [0, 0, 0, 0], lim = size * 1.6, next = old.map((v, k) => k < 3 ? clamp(v + d[k], -lim, lim) : v), at = [0, 1, 2].map(k => S.at[k] || [0, 0, 0, 0]); at[i] = next; S.at = at;
+  if (S.pin === i) { focus.add(new THREE.Vector3(...[0, 1, 2].map(k => next[k] - old[k]))); S.view = { ...S.view, f: focus.toArray().map(v => v / size) }; } place(); $('home').disabled = false;
+}
+function choose(i) { chosen = i; sync(); }
+// A pointer's travel in pixels as a move in the scene: along the surface, or freely when floating.
+function travel(g, dx, dy) {
+  const c = ctl.object.position, dist = c.distanceTo(g.position), k = dist * 24 / S.mm / (innerHeight * frame.hf), away = new THREE.Vector3().subVectors(g.position, c), steep = Math.abs(away.y) / away.length(); away.setY(0).normalize();
+  const m = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar(dx * k); if (standOf() === 'float') m.y -= dy * k; else m.addScaledVector(away, -dy * k / Math.max(steep, .4)); return m.toArray();
+}
+const pins = [0, 1, 2].map(i => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pin'; b.hidden = true; b.setAttribute('aria-label', `Move object ${i + 1}. Drag, or use the arrow keys.`); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>';
+  b.onfocus = () => { if (chosen !== i) choose(i); };
+  b.onkeydown = e => { const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key]; if (!d) return; e.preventDefault(); if (!e.repeat) remember(); shift(i, travel(st.root.children[i], ...d)); };
+  $('pins').append(b); return b; });
+let grab = null;
+addEventListener('pointerdown', e => {
+  if (busy || tab !== 'place') return; if (grab) { if (e.target === canvas) e.stopPropagation(); return; } let i = pins.findIndex(b => b.contains(e.target));
+  if (i < 0) { if (e.target !== canvas || playing) return; const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (!h) return; i = which(h.object); }
+  e.stopPropagation(); e.preventDefault(); grab = { i, id: e.pointerId, x: e.clientX, y: e.clientY, before: pack() }; choose(i);
+}, true);
+addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (!grab.moved && Math.hypot(dx, dy) < 4) return; if (!grab.moved) { grab.moved = true; past.push(grab.before); $('undo').disabled = false; } grab.x = e.clientX; grab.y = e.clientY; shift(grab.i, travel(st.root.children[grab.i], dx, dy)); });
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (!grab || e.pointerId !== grab.id) return; if (grab.moved) refocus(); grab = null; sync(); });
+$('turn').oninput = e => { stop(); shift(chosen, [0, 0, 0]); S.at[chosen][3] = +e.target.value; place(); sync(); }; $('turn').onchange = refocus;
+$('home').onclick = () => change(() => { S.at = []; S.pin = null; }, () => { place(); refocus(); });
+// Keep the move handles, and the ring that shows where focus is, on their objects.
+const spot = new THREE.Vector3(); let ringUntil = 0;
+function marks() {
+  const place = tab === 'place' && !playing; if (!place && !ringUntil && pins[0].hidden) return; const H = canvas.clientHeight; st.aim(live(), frame);
+  pins.forEach((b, i) => { const g = st.root.children[i]; b.hidden = !place || !g; if (b.hidden) return; const { low, deep } = st.stands.items[i].userData; spot.subVectors(ctl.object.position, g.position).setY(0).setLength(deep / 2).add(g.position); spot.y += low; spot.project(st.cam); spot.y -= 56 / H; b.style.transform = `translate(${clamp((spot.x + 1) / 2 * innerWidth, 26, innerWidth - 26)}px,${clamp((1 - spot.y) / 2 * H, 90, H - 60)}px)`; b.setAttribute('aria-pressed', i === chosen); });
+  if (ringUntil) { spot.copy(focus).project(st.cam); $('ring').style.transform = `translate(${(spot.x + 1) / 2 * innerWidth}px,${(1 - spot.y) / 2 * H}px)`; if (performance.now() > ringUntil || playing) { ringUntil = 0; $('ring').hidden = true; } }
+}
+function focusOn(h) { stop(); remember(); focus.copy(h.point); S.pin = which(h.object); S.view = liveView(); $('ring').hidden = true; $('ring').hidden = false; ringUntil = performance.now() + 1600; if (S.soft === 'off') S.soft = 'depth'; sync(); }
+for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); if (id !== 'turn') $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
+const TABS = { device: 'Object', print: 'Print', place: 'Place', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
 // The Print tab is only there for clothing. Sizes are real: metres on the garment's own pattern.
 function syncPrint() {
   const on = isGarment(S.kind), p = S.print[S.side]; $('tabs').querySelector('[data-v=print]').hidden = !on; if (!on) { if (tab === 'print') show('device'); return; }
@@ -195,11 +296,11 @@ function syncPrint() {
   for (const [id, v, text] of [['printW', p.w * 100, `${Math.round(p.w * 100)} cm`], ['printY', p.y * 100, `${Math.round(p.y * 100)} cm`]]) { const e = $(id); e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); e.nextElementSibling.textContent = text; }
 }
 const setPrint = p => { S.print = { ...S.print, [S.side]: { ...S.print[S.side], ...p } }; };
-options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) change(() => { S.side = v; S.preset = v; goTo(presetView(v)); }); });
+options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) change(() => { S.side = v; look(v); }); });
 options($('spot'), names(SPOTS), v => change(() => setPrint(SPOTS[v][1]), rebuild));
 for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); rebuild(); }; }
 $('unprint').onclick = () => { prints[S.side]?.pause?.(); prints[S.side] = null; stop(); sync(); rebuild(); };
-function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; $('guide').hidden = k !== 'camera'; if (k === 'motion') shots(); }
+function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; $('guide').hidden = k !== 'camera'; if (k === 'motion') shots(); if (k === 'scene') showPart(); dirty(); }
 options($('tabs'), TABS, show); for (const b of $('tabs').children) { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'pane-' + b.dataset.v); }
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children].filter(b => !b.hidden), n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
 // Views saved for a hand-made camera move.
@@ -219,11 +320,11 @@ addEventListener('paste', e => { if (!busy && e.clipboardData?.files.length) add
 let before = null, down = [0, 0];
 ctl.addEventListener('start', () => { if (playing) { const v = filmView(playing, t / S.secs), keep = S.view; stop(); goTo(v); S.view = keep; } before = pack(); });
 ctl.addEventListener('change', () => { if (lock) return; if (before && past.at(-1) !== before) { past.push(before); $('undo').disabled = false; } before = null; S.preset = ''; press($('angles'), ''); S.view = liveView(); dirty(); });
-// Focus follows whatever sits in the middle of the frame.
-ctl.addEventListener('end', () => { const h = cast(0, frame.y); if (h) { focus.copy(h.point); S.view = liveView(); dirty(); } try { localStorage.setItem('motioncrate-look-2', pack()); } catch {} });
+ctl.addEventListener('end', () => { refocus(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {} });
 canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 canvas.addEventListener('click', e => {
-  if (playing || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (!h) return;
+  if (playing || tab === 'place' || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (!h) return;
+  if (tab === 'scene' && part3 === 'focus') { focusOn(h); return; }
   if (S.kind === 'model') { const list = [], src = []; st.root.traverse(o => o.isMesh && list.push(o)); model.traverse(o => o.isMesh && src.push(o)); surface = src[list.indexOf(h.object) % src.length]; sync(); say('Part selected. Now add your image.'); }
   else if (h.object.userData.screen) openPicker();
 });
@@ -274,11 +375,12 @@ async function makeFilm() {
     if (!cfg) throw new Error('codec');
     const mux = new Muxer({ target: new ArrayBufferTarget(), video: { codec: kind, width: w, height: h, frameRate: fps }, fastStart: 'in-memory' }); let fail;
     enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: e => fail = e }); enc.configure(cfg);
-    st.size(w, h); const N = window.mcSamples || 28, F = frames(), began = performance.now(), vids = videos();
+    st.size(w, h); // Strong blur needs more renders to look smooth.
+    const N = window.mcSamples || (S.soft === 'depth' ? 28 + Math.round(S.blur * .9) : 28), F = frames(), began = performance.now(), vids = videos();
     for (let i = 0; i < total && !cancelled; i++) {
       await Promise.all(vids.map(v => new Promise(r => { const to = setTimeout(r, 1500); v.onseeked = () => { clearTimeout(to); r(); }; v.currentTime = (i / fps) % (v.duration || 1); })));
       // Spread the renders over half the frame's time: natural motion blur.
-      for (let k = 0; k < N; k++) { const u = clamp((i + .5 * (k / N)) / total, 0, 1); pose(u); st.aim(viewOf(filmView(F, u))); st.sample(k, true); }
+      for (let k = 0; k < N; k++) { const u = clamp((i + .5 * (k / N)) / total, 0, 1); pose(u, true); st.aim(viewOf(filmView(F, u))); st.sample(k, true); }
       st.present(); const fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) }); enc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close(); if (fail) throw fail;
       while (enc.encodeQueueSize > 4) await wait(4);
       const left = (performance.now() - began) / (i + 1) * (total - i - 1) / 1000; $('bar').value = (i + 1) / total; if (i > 5) $('busyText').textContent = left > 90 ? `About ${Math.round(left / 60)} minutes left` : `About ${Math.ceil(left)} seconds left`; await wait();
@@ -291,10 +393,10 @@ async function makeFilm() {
 /* ---------- start ---------- */
 async function start(saved) {
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
-  try { saved = typeof saved === 'string' ? saved : localStorage.getItem('motioncrate-look-2'); const p = saved && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
-  show('device'); sync(); rebuild(); fit(); goTo(S.view || presetView('left')); $('loading').hidden = true;
+  try { saved = typeof saved === 'string' ? saved : localStorage.getItem('motioncrate-look-2'); const p = saved && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
+  show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left'); $('loading').hidden = true;
   new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); requestAnimationFrame(tick); if (!calm && !saved) setTimeout(() => play(), 700);
   window.claude?.hot?.snapshot?.(pack);
 }
-window.mc = { S, st, ctl, pose, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
+window.mc = { S, st, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start();
