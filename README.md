@@ -1,6 +1,6 @@
 # Motioncrate
 
-A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, or bring your own SVG logo or GLB model, pick a look and a camera move, then export an image or an MP4.
+A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, or bring your own SVG logo or GLB model, choose a backdrop, what it stands on and a camera move, then export an image or an MP4.
 
 Files you add stay in your browser. Nothing is uploaded, and they are gone after a reload.
 
@@ -25,7 +25,9 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 | `index.html` | Page layout and library versions |
 | `style.css` | Interface design |
 | `js/app.js` | Controls, adding files, camera moves, export |
-| `js/studio.js` | Rendering, light, shadows, lens blur |
+| `js/studio.js` | Rendering, light, shadows, focus blur |
+| `js/backdrop.js` | Solid and gradient backdrops, and the glossy floor |
+| `js/stands.js` | Floors, blocks and discs, poses, contact shadows |
 | `js/devices.js` | The device models and their finishes |
 | `js/objects.js` | Logo and panel objects, and what each object can be made of |
 | `js/shapes.js` | Shape helpers used by the models |
