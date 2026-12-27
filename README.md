@@ -16,7 +16,7 @@ three.js, mp4-muxer and the Inter font load from public CDNs, at the versions se
 
 ## Deploy
 
-Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves the folder as it is, with no build settings.
+Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves the folder as it is, with no build settings. `vercel.json` sends old links to the animation library to its new address.
 
 ## Files
 
@@ -31,3 +31,12 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 | `js/shapes.js` | Shape helpers used by the models |
 | `js/art.js` | The sample screens shown before you add your own |
 | `img/` | Thumbnails in the device picker |
+| `animations/` | The copy-paste animation library, a separate site |
+
+## Animation library
+
+The free library of copy-paste web animations lives in [`animations/`](animations/README.md) and at [motioncrate.dev/animations/](https://motioncrate.dev/animations/).
+
+## License
+
+The animation library is MIT licensed, see [`animations/LICENSE`](animations/LICENSE). That license covers the `animations/` folder only.
