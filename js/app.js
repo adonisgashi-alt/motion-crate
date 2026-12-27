@@ -393,19 +393,21 @@ function end() { busy = false; awake?.release().catch(() => {}); awake = null; h
 // Phones save through their share sheet, which only opens from a tap.
 const shares = f => matchMedia('(pointer:coarse)').matches && !!navigator.canShare?.({ files: [f] });
 async function save(blob, name) {
-  const d = await Promise.race([window.claude?.use?.('downloads'), wait(4000)]).catch(() => null); if (d) { await d.save({ filename: name, data: blob }); return; }
-  const f = new File([blob], name, { type: blob.type }); if (shares(f)) { await navigator.share({ files: [f] }); return; }
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  const d = await Promise.race([window.claude?.use?.('downloads'), wait(4000)]).catch(() => null);
+  if (busy && cancelled) return false; // Cancel was pressed during the wait.
+  if (d) { await d.save({ filename: name, data: blob }); return true; }
+  const f = new File([blob], name, { type: blob.type }); if (shares(f)) { await navigator.share({ files: [f] }); return true; }
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); return true;
 }
 // A finished export saves itself and the window closes. Where saving needs a tap, or fails, the window stays with a Save button and closes after that.
 async function ready(blob, name) {
   if (cancelled) { $('out').close(); return; } // Cancel was pressed while the file was being put together.
-  URL.revokeObjectURL(url); url = URL.createObjectURL(blob); const done = () => { $('out').close(); say(`Your ${blob.type.startsWith('video') ? 'video' : 'image'} is saved.`); };
-  if (!shares(new File([blob], name, { type: blob.type }))) try { await save(blob, name); done(); return; } catch (e) { console.warn(e); }
+  URL.revokeObjectURL(url); url = URL.createObjectURL(blob); const done = saved => { $('out').close(); if (saved) say(`Your ${blob.type.startsWith('video') ? 'video' : 'image'} is saved.`); };
+  if (!shares(new File([blob], name, { type: blob.type }))) try { done(await save(blob, name)); return; } catch (e) { console.warn(e); }
   const film = blob.type.startsWith('video'), el = document.createElement(film ? 'video' : 'img'), p = document.createElement('p');
   if (film) Object.assign(el, { controls: true, loop: true, muted: true, autoplay: true, playsInline: true }); else el.alt = 'Your finished image'; el.src = url;
   p.className = 'size'; p.textContent = `${(blob.size / 1048576).toFixed(1)} MB`; $('outDone').replaceChildren(el, p); part('outDone'); $('outTitle').textContent = 'Ready'; $('outGo').textContent = 'Save';
-  $('outGo').onclick = async () => { try { await save(blob, name); done(); } catch { p.textContent = "It wasn't saved. Press Save to try again."; } };
+  $('outGo').onclick = async () => { try { done(await save(blob, name)); } catch { p.textContent = "It wasn't saved. Press Save to try again."; } };
 }
 async function makeImage() {
   await begin('Making your image');
