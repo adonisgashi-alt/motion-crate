@@ -65,7 +65,7 @@
     : `<p class="wall-empty">No sponsors yet. Your name could be the first one here.</p>`;
 
   $("#way-star").href = S.repoUrl;
-  $("#way-contribute").href = S.repoUrl + "/blob/main/CONTRIBUTING.md";
+  $("#way-contribute").href = S.repoUrl + "/blob/main/animations/CONTRIBUTING.md";
   $("#way-issue").href = S.repoUrl + "/issues/new";
   if (D.contactEmail) {
     $("#faq-invoice").innerHTML += ` For a custom package, email <a href="mailto:${D.contactEmail}">${D.contactEmail}</a>.`;

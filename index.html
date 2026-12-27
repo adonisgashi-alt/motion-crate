@@ -1,60 +1,69 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{name} · Copy-paste web animations</title>
-  <meta name="description" content="A free library of copy-paste web animations: loaders, text effects, buttons, micro-interactions, backgrounds and reveals. Plain HTML + CSS, with React and single-file exports. MIT licensed.">
-  <meta property="og:title" content="Copy-paste web animations">
-  <meta property="og:description" content="Loaders, text effects, buttons, backgrounds and more. Plain HTML + CSS, React export, MIT licensed.">
-  <meta name="theme-color" content="#f5f5f5">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <script>
-    document.documentElement.dataset.theme =
-      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-  </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Epilogue:ital,wght@0,100..900;1,100..900&family=Hubot+Sans:ital,wght@0,200..900;1,200..900&display=swap">
-  <link rel="stylesheet" href="site.css">
+<meta charset="utf-8">
+<title>Motioncrate · 3D mockups and motion</title>
+<meta name="description" content="Put your own image or video on a 3D iPhone, iPad, MacBook, iMac or Apple Watch, or bring your own logo or 3D model. Choose the look and the camera move, then export an image or a video.">
+<meta property="og:title" content="Motioncrate · 3D mockups and motion">
+<meta property="og:description" content="Put your own image or video on a 3D iPhone, iPad, MacBook, iMac or Apple Watch, or bring your own logo or 3D model. Choose the look and the camera move, then export an image or a video.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","mp4-muxer":"https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs"}}</script>
 </head>
-<body data-page="home">
-  <main>
-    <section class="hero wrap">
-      <h1>Motion, <span>by the crate.</span></h1>
-      <div class="hero-side">
-        <p>Free loaders, text effects, buttons and more. Tune every parameter, then copy plain HTML and CSS or a React component.</p>
-        <a class="text-link" href="donate.html">Support the project <span aria-hidden="true">→</span></a>
-      </div>
-    </section>
-
-    <div class="wrap">
-      <div class="filterbar">
-        <div id="chips" class="chips" role="toolbar" aria-label="Categories"></div>
-        <label class="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span class="sr-only">Search animations</span>
-          <input id="search" type="search" placeholder="Search — press /" autocomplete="off">
-        </label>
-        <span id="count" class="count"></span>
-      </div>
-      <div id="sections" aria-live="polite"></div>
-      <div class="end-cta">
-        <p>Everything here is free. Help keep it that way.</p>
-        <a class="btn" href="donate.html">Become a sponsor <span aria-hidden="true">→</span></a>
-      </div>
-    </div>
-  </main>
-
-  <script src="config.js"></script>
-  <script src="animations.js"></script>
-  <script src="loaders.js"></script>
-  <script src="loaders-line.js"></script>
-  <script src="loaders-dots.js"></script>
-  <script src="loaders-forms.js"></script>
-  <script src="ai-loaders.js"></script>
-  <script src="lib.js"></script>
-  <script src="common.js"></script>
-  <script src="app.js"></script>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view. Drag to turn, scroll or pinch to zoom."></canvas>
+<div id="guide" hidden><i></i><i></i><i></i><i></i></div>
+<header>
+  <h1>Motioncrate</h1>
+  <button id="undo" type="button" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5 4 9l4.5 4.5M4.500 9H14a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
+  <button id="export" class="main" type="button">Export</button>
+</header>
+<button id="pick" type="button" class="main">Add your design</button>
+<input id="file" type="file" multiple hidden accept="image/*,video/mp4,video/quicktime,video/webm,.svg,.glb">
+<section id="dock" aria-label="Controls">
+  <div class="pane" id="pane-device" role="tabpanel" aria-label="Device">
+    <div id="things" class="scroll"></div>
+    <div class="row"><div class="dots" id="finish"></div><span id="finishName"></span><div class="seg" id="count" role="group" aria-label="How many"></div></div>
+  </div>
+  <div class="pane" id="pane-scene" role="tabpanel" aria-label="Scene" hidden>
+    <div class="dots big scroll" id="backdrop"></div>
+    <div class="seg fill" id="mood" role="group" aria-label="Light"></div>
+    <label class="slide" for="angle"><span>Light direction</span><input id="angle" type="range" min="-180" max="180" step="1"></label>
+  </div>
+  <div class="pane" id="pane-camera" role="tabpanel" aria-label="Camera" hidden>
+    <div class="seg fill" id="angles" role="group" aria-label="Angle"></div>
+    <div class="seg fill" data-set="format" role="group" aria-label="Shape"></div>
+    <div class="pair"><label class="slide" for="mm"><span>Lens</span><input id="mm" type="range" min="24" max="120" step="1"></label>
+    <label class="slide" for="blur"><span>Blur</span><input id="blur" type="range" min="0" max="100" step="1"></label></div>
+  </div>
+  <div class="pane" id="pane-motion" role="tabpanel" aria-label="Motion" hidden>
+    <div class="chips scroll" id="move"></div>
+    <div id="own" hidden><div id="shots" class="scroll"></div><button id="addShot" type="button">Add this view</button></div>
+    <p id="moveNote"></p>
+    <label class="slide" for="secs"><span>Length</span><input id="secs" type="range" min="2" max="15" step="0.5"><output></output></label>
+  </div>
+  <nav>
+    <div id="tabs" role="tablist"></div>
+    <button id="play" type="button" aria-label="Play film"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M8 5v14l11-7z"/></svg></button>
+  </nav>
+</section>
+<div id="drop" hidden>Drop it here</div>
+<p id="toast" role="status" hidden></p>
+<p id="loading">Setting up the studio</p>
+<dialog id="out" aria-labelledby="outTitle">
+  <h2 id="outTitle">Export</h2>
+  <div id="outSet">
+    <div class="seg fill" id="what" role="group" aria-label="What to export"></div>
+    <div class="seg fill" data-set="format" role="group" aria-label="Shape"></div>
+    <div class="seg fill" id="res" role="group" aria-label="Quality"></div>
+    <p id="outNote"></p>
+  </div>
+  <div id="outBusy" hidden><progress id="bar" max="1" value="0"></progress><p id="busyText"></p></div>
+  <div id="outDone" hidden></div>
+  <div class="ends"><button id="outClose" type="button" class="plain">Close</button><button id="outGo" type="button" class="main">Export</button></div>
+</dialog>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

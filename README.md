@@ -1,39 +1,42 @@
-# Motion Crate
+# Motioncrate
 
-A free, open-source library of **copy-paste web animations**: loaders, text effects, buttons, micro-interactions, backgrounds and reveals.
+A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, or bring your own SVG logo or GLB model, pick a look and a camera move, then export an image or an MP4.
 
-Every animation is plain HTML + CSS (a few use a few lines of JS), with no runtime and no framework. The site exports each one as:
-
-- **HTML** + **CSS** (+ **JS** where needed)
-- a **React** component
-- a **single HTML file** you can open directly
-
-Pick a color and speed in the playground, and the exported code includes your choices.
+Files you add stay in your browser. Nothing is uploaded, and they are gone after a reload.
 
 ## Run it
 
-There is no build step. Open `index.html`, or serve the folder:
+There is no build step, but the page uses JavaScript modules, so it has to be served rather than opened as a file:
 
 ```bash
 npx serve .
 ```
 
-## Deploy (free)
+three.js, mp4-muxer and the Inter font load from public CDNs, at the versions set in `index.html`.
 
-**GitHub Pages:** in your repo, open Settings → Pages, then set Source to `main` / `(root)`. Netlify, Vercel and Cloudflare Pages also work with no configuration.
+## Deploy
 
-## Customize
+Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves the folder as it is, with no build settings. `vercel.json` sends old links to the animation library to its new address.
+
+## Files
 
 | File | What it holds |
 | --- | --- |
-| `config.js` | Site name, repo URL, donation links, monthly tiers, sponsor list |
-| `animations.js` | The catalog: categories and every animation |
-| `site.css` | Site design tokens (dark and light themes) |
-| `app.js` | Gallery, search, previews, code export |
-| `donate.js` | Donate page rendering |
+| `index.html` | Page layout and library versions |
+| `style.css` | Interface design |
+| `js/app.js` | Controls, adding files, camera moves, export |
+| `js/studio.js` | Rendering, light, shadows, lens blur |
+| `js/devices.js` | The device models and their finishes |
+| `js/objects.js` | Logo and panel objects, and what each object can be made of |
+| `js/shapes.js` | Shape helpers used by the models |
+| `js/art.js` | The sample screens shown before you add your own |
+| `img/` | Thumbnails in the device picker |
+| `animations/` | The copy-paste animation library, a separate site |
 
-The live site is planned for [motioncrate.dev](https://motioncrate.dev). To rename the project, change `name` in `config.js`.
+## Animation library
+
+The free library of copy-paste web animations lives in [`animations/`](animations/README.md) and at [motioncrate.dev/animations/](https://motioncrate.dev/animations/).
 
 ## License
 
-MIT. Use the animations anywhere, including commercial work.
+The animation library is MIT licensed, see [`animations/LICENSE`](animations/LICENSE). That license covers the `animations/` folder only.
