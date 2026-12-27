@@ -35,7 +35,9 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 
 ## Animation library
 
-The free library of copy-paste web animations lives in [`animations/`](animations/README.md) and at [motioncrate.dev/animations/](https://motioncrate.dev/animations/).
+The original Motion Crate site, a free library of copy-paste web animations, lives in [`animations/`](animations/README.md) and at [old.motioncrate.dev](https://old.motioncrate.dev/).
+
+A second Vercel project, `motion-crate-old`, publishes that folder.
 
 ## License
 
