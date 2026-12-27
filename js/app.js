@@ -266,7 +266,7 @@ addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (!grab.moved && Math.hypot(dx, dy) < 4) return; if (!grab.moved) { grab.moved = true; past.push(grab.before); $('undo').disabled = false; } grab.x = e.clientX; grab.y = e.clientY; shift(grab.i, travel(st.root.children[grab.i], dx, dy)); });
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (!grab || e.pointerId !== grab.id) return; if (grab.moved) refocus(); grab = null; sync(); });
 $('turn').oninput = e => { stop(); shift(chosen, [0, 0, 0]); S.at[chosen][3] = +e.target.value; place(); sync(); }; $('turn').onchange = refocus;
-$('home').onclick = () => change(() => S.at = [], () => { place(); refocus(); });
+$('home').onclick = () => change(() => { S.at = []; S.pin = null; }, () => { place(); refocus(); });
 // Keep the move handles, and the ring that shows where focus is, on their objects.
 const spot = new THREE.Vector3(); let ringUntil = 0;
 function marks() {
