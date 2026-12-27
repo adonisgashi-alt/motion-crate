@@ -59,4 +59,13 @@ export function watchArt() {
   txt(g, '7.4', 416, 548, 148, '#fff', 700, 'center'); txt(g, 'km', 416, 616, 52, '#b9bcc8', 500, 'center'); txt(g, '148 bpm', 416, 918, 58, '#fff', 600, 'center');
   return c;
 }
+// Sample prints for clothing, on a clear background.
+export function printArt(side) {
+  const [c, g] = cnv(1600, side === 'back' ? 1900 : 1500);
+  if (side === 'back') {
+    ['Slow', 'miles,', 'good', 'light'].forEach((s, i) => txt(g, s, 40, 400 + i * 430, 450, i === 3 ? '#ff5b3a' : '#6f9bff', 700)); return c;
+  }
+  g.save(); g.beginPath(); g.arc(800, 560, 540, 0, 7); g.clip(); hills(g, 1600, 20, 1080, 170); g.restore();
+  txt(g, 'Ridge walk', 800, 1410, 250, '#ff5b3a', 700, 'center'); return c;
+}
 export const logoSVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#111" fill-rule="evenodd" d="M50 4 92 26V74L50 96 8 74V26ZM38 30V70L73 50Z"/></svg>';

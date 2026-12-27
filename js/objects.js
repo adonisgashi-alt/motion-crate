@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { slab, mesh } from './shapes.js';
+import { garment, isGarment, GARMENT_FINISHES } from './garments.js';
 import { DEVICES, DEVICE_FINISHES, screen } from './devices.js';
 
 const GEN = {
@@ -12,7 +13,7 @@ const GEN = {
   glass: { name: 'Glass', dot: 'linear-gradient(135deg,#fff,#cfe6ff)', p: { color: '#ffffff', metalness: 0, roughness: .06, transmission: 1, thickness: .5, ior: 1.45 } },
 };
 const { graphite, silver, chrome, match, coral, glass } = GEN;
-export const FINISHES = { ...DEVICE_FINISHES, panel: { silver, graphite, match }, logo: { chrome, silver, graphite, glass, coral, match }, model: { original: { name: 'Original', dot: 'conic-gradient(#ff6b5e,#ffd24a,#5ec98a,#5aa9ff,#ff6b5e)' }, silver, chrome, graphite, glass, coral, match } };
+export const FINISHES = { ...DEVICE_FINISHES, ...GARMENT_FINISHES, panel: { silver, graphite, match }, logo: { chrome, silver, graphite, glass, coral, match }, model: { original: { name: 'Original', dot: 'conic-gradient(#ff6b5e,#ffd24a,#5ec98a,#5aa9ff,#ff6b5e)' }, silver, chrome, graphite, glass, coral, match } };
 function finishMaterial(key, backdrop) {
   const m = new THREE.MeshPhysicalMaterial((GEN[key] || GEN.silver).p);
   if (key === 'match') m.color.set(backdrop);
@@ -44,7 +45,8 @@ function model(src, fin, original) {
   o.traverse(m => { if (m.isMesh) { m.castShadow = true; if (!original && !m.userData.art) m.material = fin; } });
   const O = new THREE.Group(); O.add(G); return { group: O, w: s.x * k, h: s.y * k };
 }
-export function build(kind, { tex, finish, backdrop, shapes, source, turned }) {
+export function build(kind, { tex, finish, backdrop, shapes, source, turned, front, back, print, flip }) {
+  if (isGarment(kind)) return garment(kind, { finish, front, back, print, flip });
   if (DEVICES[kind]) return DEVICES[kind](tex, FINISHES[kind][finish], turned);
   const fin = finishMaterial(finish, backdrop);
   return kind === 'panel' ? panel(tex, fin) : kind === 'logo' ? logo(shapes, fin) : model(source, fin, finish === 'original');

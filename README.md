@@ -1,6 +1,6 @@
 # Motioncrate
 
-A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, or bring your own SVG logo or GLB model, choose a backdrop, what it stands on and a camera move, then export an image or an MP4.
+A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, print it on a T-shirt, sweatshirt or hoodie, or bring your own SVG logo or GLB model, choose a backdrop, what it stands on and a camera move, then export an image or an MP4.
 
 Files you add stay in your browser. Nothing is uploaded, and they are gone after a reload.
 
@@ -29,10 +29,13 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 | `js/backdrop.js` | Solid and gradient backdrops, and the glossy floor |
 | `js/stands.js` | Floors, blocks and discs, poses, contact shadows |
 | `js/devices.js` | The device models and their finishes |
+| `js/garments.js` | Clothing: fabric, stitching, colours and where prints sit |
+| `js/load.js` | Loads a GLB model once and keeps it |
 | `js/objects.js` | Logo and panel objects, and what each object can be made of |
 | `js/shapes.js` | Shape helpers used by the models |
 | `js/art.js` | The sample screens shown before you add your own |
-| `img/` | Thumbnails in the device picker |
+| `models/garments/` | The clothing models, made for Motioncrate from our own sewing patterns |
+| `img/` | Thumbnails in the object picker |
 | `animations/` | The copy-paste animation library, a separate site |
 
 ## Animation library

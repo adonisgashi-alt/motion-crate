@@ -5,10 +5,11 @@ import { Studio, MOODS } from './studio.js';
 import { SOLIDS, GRADIENTS, isGradient, known, colourAt, swatch } from './backdrop.js';
 import { Stands, STANDS, POSES } from './stands.js';
 import { build, parseLogo, FINISHES } from './objects.js';
-import { phoneArt, padArt, watchArt, wideArt, logoSVG } from './art.js';
+import { isGarment, readyGarment, printTexture, SPOTS } from './garments.js';
+import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
-const KINDS = { iphone: 'iPhone', ipad: 'iPad', macbook: 'MacBook', imac: 'iMac', watch: 'Watch', panel: 'Image', logo: 'Logo', model: '3D model' };
+const KINDS = { iphone: 'iPhone', ipad: 'iPad', macbook: 'MacBook', imac: 'iMac', watch: 'Watch', tee: 'T-shirt', crew: 'Sweatshirt', hoodie: 'Hoodie', panel: 'Image', logo: 'Logo', model: '3D model' };
 const GROUNDED = { macbook: 1, imac: 1 };
 const FOCUS = { off: 'Off', depth: 'Depth', spot: 'Circle', band: 'Strip' };
 const FORMATS = { '16:9': ['Wide', 16 / 9], '1:1': ['Square', 1], '4:5': ['Portrait', 4 / 5], '9:16': ['Story', 9 / 16] };
@@ -27,15 +28,17 @@ const MOVES = {
   float: ['Still', 'The camera holds still on your angle.', [[0, 0, 1]]],
   own: ['Your own', '', null],
 };
-const S = { kind: 'iphone', fin: {}, count: 1, back: '#f0f0f2', mix: ['#5b7ff0', '#ff9fb0', '#ffd9a0'], stand: 'auto', pose: 'up', at: [], soft: 'depth', pin: null, mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [] };
+const S = { kind: 'iphone', fin: {}, count: 1, back: '#f0f0f2', mix: ['#5b7ff0', '#ff9fb0', '#ffd9a0'], stand: 'auto', pose: 'up', at: [], soft: 'depth', pin: null, mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [], side: 'front', print: { front: { ...SPOTS.centre[1] }, back: { ...SPOTS.large[1] } } };
 // Laptops and desktops stand on the floor until told otherwise. Everything else floats.
 const standOf = () => S.stand === 'auto' ? GROUNDED[S.kind] ? 'floor' : 'float' : S.stand;
-const poseOf = () => GROUNDED[S.kind] ? 'up' : S.pose, tilt = () => POSES[poseOf()][1] * D, tone = (y = 0, x = 0) => colourAt(S.back, S.mix, x, y);
-const finishOf = k => FINISHES[k][S.fin[k]] ? S.fin[k] : Object.keys(FINISHES[k])[0];
+// Laptops, desktops and clothing only make sense upright.
+const oneWay = () => GROUNDED[S.kind] || isGarment(S.kind);
+const poseOf = () => oneWay() ? 'up' : S.pose, tilt = () => POSES[poseOf()][1] * D, tone = (y = 0, x = 0) => colourAt(S.back, S.mix, x, y);
+const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] === '#') ? S.fin[k] : Object.keys(FINISHES[k])[0];
 
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 100 * D; ctl.zoomSpeed = .7;
-let art = [], logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, rise = 1, hinted = false, frame = { hf: 1, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
+let art = [], prints = {}, samples = {}, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, size = 2, rise = 1, hinted = false, frame = { hf: 1, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
 let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
@@ -47,10 +50,15 @@ function texture(src) {
 }
 const sampleFor = (kind, i) => kind === 'iphone' ? phoneArt(i) : kind === 'ipad' ? padArt() : kind === 'watch' ? watchArt() : wideArt();
 const ratio = s => (s.videoWidth || s.width) / (s.videoHeight || s.height);
+// Clothing shows the sample prints until you add your own to either side.
+const printOf = side => prints.front || prints.back ? prints[side] : samples[side] ||= printArt(side);
+const printTex = side => { const p = printOf(side); return p && printTexture(p, st.r.capabilities.getMaxAnisotropy()); };
 function rebuild() {
-  st.root.traverse(o => { if (o.isMesh) { if (S.kind !== 'model') o.geometry.dispose(); o.material.emissiveMap?.dispose(); } });
+  st.root.traverse(o => { if (o.isMesh) { if (S.kind !== 'model' && !o.userData.shared) o.geometry.dispose(); o.material.emissiveMap?.dispose(); o.material.userData.prints?.forEach(t => t?.dispose()); } });
   st.stands.clear(); st.root.clear(); const made = [], on = standOf(), lean = tilt();
   for (let i = 0; i < S.count; i++) {
+    // A pair of garments shows the front of one and the back of the other.
+    if (isGarment(S.kind)) { made.push(build(S.kind, { finish: finishOf(S.kind), front: printTex('front'), back: printTex('back'), print: S.print, flip: i % 2 === 1 })); continue; }
     const src = art.length ? art[i % art.length] : sampleFor(S.kind, i);
     // A wide design turns a phone or tablet on its side.
     const turned = art.length > 0 && ratio(src) > 1.15 && (S.kind === 'iphone' || S.kind === 'ipad');
@@ -77,7 +85,7 @@ function place() {
   st.reach(far > .4 || size > 3.4); pose(.2); dirty();
 }
 // The uploaded videos on show now: on a model's parts, or on the screens.
-function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else on.push(...art); return on.filter(v => v.videoWidth); }
+function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
 const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const W = im.width || 1600, H = im.height || 1200, k = Math.min(f.type.includes('svg') ? 2400 / Math.max(W, H) : 1, 4096 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, W * k); c.height = Math.max(1, H * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c); }; im.onerror = no; im.src = u; });
 const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.onloadeddata = () => { v.play().catch(() => {}); ok(v); }; v.onerror = no; v.src = URL.createObjectURL(f); });
 async function addFiles(files) {
@@ -93,6 +101,9 @@ async function addFiles(files) {
   stop(); if (media.length) $('toast').hidden = true;
   if (media.length && S.kind === 'model' && kind === 'model' && surface) {
     if (surface.userData.art) surface.material.map.image.pause?.(); const x = texture(media[0]); x.flipY = false; surface.material = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); surface.userData.art = true;
+  } else if (media.length && isGarment(kind)) {
+    // Two files at once fill the front and the back.
+    const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; });
   } else if (media.length) {
     art.forEach(a => a.pause?.()); art = media.slice(0, 3); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) { remember(); S.count = art.length; }
   }
@@ -188,20 +199,20 @@ function stop() { if (!playing) return; playing = false; dirty(); $('play').styl
 /* ---------- state ---------- */
 const pack = () => JSON.stringify({ ...S, shots: S.shots.map(({ img, ...v }) => v) });
 function remember() { const p = pack(); if (past.at(-1) !== p) past.push(p); if (past.length > 60) past.shift(); $('undo').disabled = false; }
-function restore(p) { Object.assign(S, JSON.parse(p)); if (S.kind === 'model' && !model) S.kind = 'iphone'; sync(); rebuild(); fit(); goTo(S.view); shots(); }
+function restore(p) { Object.assign(S, JSON.parse(p)); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots(); }
 const press = (box, v) => { for (const b of box.children) if (b.dataset.v !== undefined) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
 function sync() {
   const root = document.documentElement, c = tone(1), lum = .2126 * c.r + .7152 * c.g + .0722 * c.b, glow = isGradient(S.back);
   root.style.setProperty('--stage', Studio.edge(tone())); root.style.setProperty('--on', lum > .2 ? '#1d1d1f' : '#fff');
   st.soft = S.soft; st.backdrop(S.back, S.mix, tone(-.7)); st.mood(S.mood, S.angle, glow ? [tone(.5, -.8), tone(-.8, .5)] : null); st.show.uniforms.grain.value = 0;
   press($('things'), S.kind); press($('count'), S.count); press($('backdrop'), S.back); press($('grads'), S.back); $('mix').hidden = S.back !== 'g:own'; $('grads').querySelector('[data-v="g:own"] i').style.background = swatch('g:own', S.mix); [...$('mix').querySelectorAll('input')].forEach((i, k) => { i.value = S.mix[k]; i.previousElementSibling.style.background = S.mix[k]; });
-  press($('stands'), standOf()); press($('poses'), S.pose); $('poses').hidden = !!GROUNDED[S.kind]; press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
-  const fs = FINISHES[S.kind], cur = finishOf(S.kind); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf(S.kind)) change(() => S.fin = { ...S.fin, [S.kind]: k }, rebuild); }))); press($('finish'), cur); $('finishName').textContent = fs[cur].name;
+  press($('stands'), standOf()); press($('poses'), S.pose); $('poses').hidden = !!oneWay(); press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
+  const fs = FINISHES[S.kind], cur = finishOf(S.kind); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf(S.kind)) change(() => S.fin = { ...S.fin, [S.kind]: k }, rebuild); }))); if (isGarment(S.kind)) $('finish').append(anyColour(cur[0] === '#' ? cur : '#7a5cff', cur[0] === '#', c => { S.fin = { ...S.fin, [S.kind]: c }; $('finishName').textContent = 'Your colour'; rebuild(); }, sync)); press($('finish'), cur); $('finishName').textContent = fs[cur]?.name || 'Your colour'; syncPrint();
   $('count').hidden = S.kind === 'model';
   for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { const e = $(id), v = id === 'turn' ? S.at[chosen]?.[3] || 0 : S[id]; e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); } $('home').disabled = !S.at.some(a => a?.some(v => v)); $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
-  const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : art.length > 0; $('pick').dataset.has = has;
-  $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : has ? 'Change design' : 'Add your design';
+  const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : isGarment(S.kind) ? !!prints[S.side] : art.length > 0; $('pick').dataset.has = has;
+  $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : has ? 'Change design' : 'Add your design';
   $('guide').hidden = tab !== 'camera'; dirty(); try { localStorage.setItem('motioncrate-look-2', pack()); } catch {}
 }
 function change(edit, after) { stop(); $('toast').hidden = true; const f = document.activeElement?.dataset?.v; remember(); edit(); sync(); after?.(); if (f && !document.activeElement?.dataset?.v) $('finish').querySelector(`[data-v="${f}"]`)?.focus({ preventScroll: true }); }
@@ -209,10 +220,11 @@ function change(edit, after) { stop(); $('toast').hidden = true; const f = docum
 /* ---------- controls ---------- */
 function button(v, name, on) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = name; b.onclick = on; return b; }
 function dot(v, name, fill, on) { const b = button(v, '', on), i = document.createElement('i'); i.style.background = fill; b.append(i); b.setAttribute('aria-label', name); b.title = name; return b; }
+function anyColour(value, on, input, done) { const l = document.createElement('label'), i = document.createElement('input'), d = document.createElement('i'); d.style.background = on ? value : 'conic-gradient(#ff5a4a,#ffd31f,#3dbb6c,#28a7ff,#7a5cff,#ff5a4a)'; if (on) l.dataset.on = ''; i.type = 'color'; i.value = value; i.setAttribute('aria-label', 'Any colour'); i.onclick = remember; i.oninput = () => input(i.value); i.onchange = done; l.append(d, i); return l; }
 const options = (box, map, on) => box.append(...Object.entries(map).map(([v, name]) => button(v, name, () => on(v))));
 const names = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.name || v[0]]));
 for (const [k, name] of Object.entries(KINDS)) {
-  const b = button(k, name, () => { if (k === 'model' && (!model || S.kind === 'model')) { openPicker('.glb'); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; S.pin = null; rebuild(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
+  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || S.kind === 'model')) { openPicker('.glb'); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; S.pin = null; rebuild(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
   if (k === 'model') b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM3.500 7.300 12 12l8.500-4.700M12 12v9.500"/></svg>');
   else { const im = new Image(); im.src = `img/${k}.png`; im.alt = ''; b.prepend(im); } $('things').append(b);
 }
@@ -276,10 +288,21 @@ function marks() {
 }
 function focusOn(h) { stop(); remember(); focus.copy(h.point); S.pin = which(h.object); S.view = liveView(); $('ring').hidden = true; $('ring').hidden = false; ringUntil = performance.now() + 1600; if (S.soft === 'off') S.soft = 'depth'; sync(); }
 for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); if (id !== 'turn') $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
-const TABS = { device: 'Device', place: 'Place', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
+const TABS = { device: 'Object', print: 'Print', place: 'Place', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
+// The Print tab is only there for clothing. Sizes are real: metres on the garment's own pattern.
+function syncPrint() {
+  const on = isGarment(S.kind), p = S.print[S.side]; $('tabs').querySelector('[data-v=print]').hidden = !on; if (!on) { if (tab === 'print') show('device'); return; }
+  press($('side'), S.side); press($('spot'), Object.keys(SPOTS).find(k => ['x', 'y', 'w'].every(q => SPOTS[k][1][q] === p[q])) || ''); $('unprint').hidden = !prints[S.side];
+  for (const [id, v, text] of [['printW', p.w * 100, `${Math.round(p.w * 100)} cm`], ['printY', p.y * 100, `${Math.round(p.y * 100)} cm`]]) { const e = $(id); e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); e.nextElementSibling.textContent = text; }
+}
+const setPrint = p => { S.print = { ...S.print, [S.side]: { ...S.print[S.side], ...p } }; };
+options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) change(() => { S.side = v; look(v); }); });
+options($('spot'), names(SPOTS), v => change(() => setPrint(SPOTS[v][1]), rebuild));
+for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', remember); $(id).addEventListener('keydown', remember); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); rebuild(); }; }
+$('unprint').onclick = () => { prints[S.side]?.pause?.(); prints[S.side] = null; stop(); sync(); rebuild(); };
 function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; $('guide').hidden = k !== 'camera'; if (k === 'motion') shots(); if (k === 'scene') showPart(); dirty(); }
 options($('tabs'), TABS, show); for (const b of $('tabs').children) { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'pane-' + b.dataset.v); }
-$('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children], n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
+$('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children].filter(b => !b.hidden), n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
 // Views saved for a hand-made camera move.
 function shots() {
   if (S.move !== 'own') return; const a = FORMATS[S.format][1], w = Math.round(104 * a), W = st.w, H = st.h; if (!busy && S.shots.length) { st.size(w * 2, 208); pose(.2); for (const v of S.shots) { st.aim(viewOf(v)); for (let i = 0; i < 6; i++) st.sample(i); st.present(); const c = v.img = document.createElement('canvas'); c.width = w; c.height = 104; c.getContext('2d').drawImage(canvas, 0, 0, w, 104); } st.size(W, H); st.aim(live(), frame); for (let i = 0; i < 12; i++) st.sample(i); st.present(); }
@@ -370,10 +393,10 @@ async function makeFilm() {
 /* ---------- start ---------- */
 async function start(saved) {
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
-  try { saved = typeof saved === 'string' ? saved : localStorage.getItem('motioncrate-look-2'); const p = saved && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; }
+  try { saved = typeof saved === 'string' ? saved : localStorage.getItem('motioncrate-look-2'); const p = saved && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
   show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left'); $('loading').hidden = true;
   new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); requestAnimationFrame(tick); if (!calm && !saved) setTimeout(() => play(), 700);
   window.claude?.hot?.snapshot?.(pack);
 }
-window.mc = { S, st, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, THREE };
+window.mc = { S, st, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start();
