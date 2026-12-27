@@ -191,9 +191,9 @@ function tick(now) {
   if (!hold) requestAnimationFrame(tick);
   const dt = Math.min(.1, (now - last) / 1000); last = now; if (busy) return;
   if (playing) {
-    t += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { finish(); return; } }
+    t += dt; age += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { finish(); return; } }
     // How many renders fit in a frame is settled early on. Changing it later shows as a flicker once the camera slows down.
-    const fit = clamp(Math.floor(13 / cost), 1, 10); if (!pace || t < .6 && !loops) pace = fit; else if (fit < pace / 2) pace = fit;
+    const fit = clamp(Math.floor(13 / cost), 1, 10); if (!pace || age < .6) pace = fit; else if (fit < pace / 2) pace = fit;
     const n = pace, t0 = performance.now(), u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
     for (let i = 0; i < n; i++) st.sample(i); st.present(); peek(); marks(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
   } else {
@@ -206,8 +206,8 @@ function tick(now) {
 // Rough cost of one render in ms, from how long whole frames take. Keeps slow machines responsive.
 function meter(t0, n, dt) { const cpu = (performance.now() - t0) / n, wall = dt * 1000 > 24 ? dt * 1000 / n : 0; cost += (clamp(Math.max(cpu, wall), 1, 60) - cost) * .12; }
 function icon(on) { $('playIcon').setAttribute('d', on ? 'M7 7h10v10H7z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', on ? 'Stop film' : 'Play film'); }
-let pace = 0, settle = 0;
-function play(n = 0) { playing = frames(); t = pace = settle = 0; loops = n; icon(true); }
+let pace = 0, age = 0, settle = 0;
+function play(n = 0) { playing = frames(); t = age = pace = settle = 0; loops = n; icon(true); }
 function finish() { stop(); settle = 24; }
 function stop() { settle = 0; if (!playing) return; playing = false; dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
 
