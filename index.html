@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Motioncrate · 3D mockups and motion</title>
-<meta name="description" content="Put your own image or video on a 3D iPhone, iPad, MacBook, iMac or Apple Watch, or bring your own logo or 3D model. Choose the look and the camera move, then export an image or a video.">
+<meta name="description" content="Put your own image or video on a 3D iPhone, iPad, MacBook, iMac, Apple Watch, T-shirt, sweatshirt or hoodie, or bring your own logo or 3D model. Choose the look and the camera move, then export an image or a video.">
 <meta property="og:title" content="Motioncrate · 3D mockups and motion">
-<meta property="og:description" content="Put your own image or video on a 3D iPhone, iPad, MacBook, iMac or Apple Watch, or bring your own logo or 3D model. Choose the look and the camera move, then export an image or a video.">
+<meta property="og:description" content="Put your own image or video on a 3D iPhone, iPad, MacBook, iMac, Apple Watch, T-shirt, sweatshirt or hoodie, or bring your own logo or 3D model. Choose the look and the camera move, then export an image or a video.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
@@ -23,9 +23,14 @@
 <button id="pick" type="button" class="main">Add your design</button>
 <input id="file" type="file" multiple hidden accept="image/*,video/mp4,video/quicktime,video/webm,.svg,.glb">
 <section id="dock" aria-label="Controls">
-  <div class="pane" id="pane-device" role="tabpanel" aria-label="Device">
+  <div class="pane" id="pane-device" role="tabpanel" aria-label="Object">
     <div id="things" class="scroll"></div>
     <div class="row"><div class="dots" id="finish"></div><span id="finishName"></span><div class="seg" id="count" role="group" aria-label="How many"></div></div>
+  </div>
+  <div class="pane" id="pane-print" role="tabpanel" aria-label="Print" hidden>
+    <div class="row"><div class="seg fill" id="side" role="group" aria-label="Side"></div><div class="seg fill" id="spot" role="group" aria-label="Position"></div><button id="unprint" type="button" hidden>Remove</button></div>
+    <label class="slide" for="printW"><span>Width</span><input id="printW" type="range" min="4" max="44" step="1"><output></output></label>
+    <label class="slide" for="printY"><span>Below collar</span><input id="printY" type="range" min="1" max="40" step="1"><output></output></label>
   </div>
   <div class="pane" id="pane-scene" role="tabpanel" aria-label="Scene" hidden>
     <div class="dots big scroll" id="backdrop"></div>
