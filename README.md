@@ -2,7 +2,7 @@
 
 A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, print it on a T-shirt, sweatshirt or hoodie, or bring your own SVG logo or GLB model, choose a backdrop, what it stands on and a camera move, then export an image or an MP4.
 
-Files you add stay in your browser. Nothing is uploaded, and they are gone after a reload.
+Files you add stay in your browser. Nothing is uploaded, and they are gone after a reload, which also puts every setting back to its default.
 
 ## Run it
 
