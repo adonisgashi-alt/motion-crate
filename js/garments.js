@@ -78,8 +78,8 @@ function cloth(k, colour, heather, front, back, at) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.62,gInk);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   {vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);sx=-sx;sy=-sy;float H=hgt*SCALE*(1.-gInk*.4);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float det=dot(sx,r1)*faceDirection;vec3 g=sign(det)*(dFdx(H)*r1+dFdy(H)*r2);vec3 nn=normalize(abs(det)*normal-g);if(dot(nn,nn)>.5)normal=nn;}`.replace('SCALE', s.size.toFixed(3)))
-      .replace('#include <opaque_fragment>', 'if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))outgoingLight=diffuseColor.rgb*.5;\n#include <opaque_fragment>')
-      .replace('#include <aomap_fragment>', `float amb=gl_FrontFacing?vShade.x:vShade.y;amb=mix(.05,1.,amb*amb*(1.6-.6*amb))*.66;
+      .replace('#include <opaque_fragment>', 'if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))outgoingLight=diffuseColor.rgb*.5;outgoingLight=max(outgoingLight,vec3(0.));\n#include <opaque_fragment>')
+      .replace('#include <aomap_fragment>', `float amb=clamp(gl_FrontFacing?vShade.x:vShade.y,0.,1.);amb=mix(.05,1.,amb*amb*(1.6-.6*amb))*.66;
   reflectedLight.directDiffuse*=.8;
   reflectedLight.indirectDiffuse*=amb;reflectedLight.indirectSpecular*=amb;reflectedLight.directDiffuse*=mix(.5,1.,smoothstep(0.,.5,amb));
   #ifdef USE_SHEEN
