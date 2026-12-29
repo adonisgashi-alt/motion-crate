@@ -26,6 +26,7 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 | `style.css` | Interface design |
 | `js/app.js` | Controls, adding files, camera moves, export |
 | `js/drafts.js` | Saving, listing, renaming and deleting drafts |
+| `js/pace.js` | Keeps motion in time with the screen, whatever the scene and the device |
 | `js/studio.js` | Rendering, light, shadows, focus blur |
 | `js/backdrop.js` | Solid and gradient backdrops, and the glossy floor |
 | `js/layout.js` | Several objects together: true sizes, and leaning one on another |
