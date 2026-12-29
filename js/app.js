@@ -151,25 +151,30 @@ const keep = async (f, made) => { origin.set(made, await copy(f).catch(() => f))
 function dress(mesh, media) {
   const x = texture(media); x.flipY = false; const now = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); skin = [...skin, { mesh, was: mesh.material, had: !!mesh.userData.art, now }]; mesh.material = now; mesh.userData.art = true;
 }
+// Files take a moment to load. Each load remembers which object it is for, even when another is chosen or removed meanwhile.
+const aims = new Set();
 async function addFiles(files) {
-  const media = [], was = kind(); let to = was, newModel, newLogo;
+  const aim = { i: chosen, side: S.side, part: surface }, media = [], first = kind(); let newModel, newLogo; aims.add(aim);
   for (const f of files) {
     const n = f.name.toLowerCase(), svg = n.endsWith('.svg') || f.type === 'image/svg+xml';
     try {
-      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = await keep(f, next); to = 'model'; }
-      else if (svg && was === 'logo') newLogo = await keep(f, parseLogo(await f.text()));
+      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = await keep(f, next); }
+      else if (svg && first === 'logo') newLogo = await keep(f, parseLogo(await f.text()));
       else media.push(await keep(f, f.type.startsWith('video/') || n.endsWith('.mov') ? await loadVideo(f) : await loadImage(f)));
     } catch { say(n.endsWith('.glb') ? "Couldn't open that model. Export it as a GLB without Draco compression." : svg ? "Couldn't find filled shapes in that SVG. Convert text and strokes to outlines first." : `Couldn't open ${f.name}. Try a JPG, PNG or MP4.`); }
   }
-  if (!media.length && !newModel && !newLogo) return;
+  aims.delete(aim); if (!media.length && !newModel && !newLogo) return;
+  if (aim.i < 0 || aim.i >= S.items.length) { media.forEach(m => m.pause?.()); return; }
+  chosen = aim.i; const was = kind(), shown = videos(); let to = newModel ? 'model' : was;
   stop(); if (media.length) { $('toast').hidden = true; parked = null; } remember();
   if (newModel) { model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = newModel; surface = null; skin = []; }
   if (newLogo) { logoArt = newLogo; ownLogo = true; }
+  if (!newModel && aim.part) surface = aim.part;
   if (media.length && was === 'model' && to === 'model' && surface) {
     if (surface.userData.art) surface.material.map.image.pause?.(); dress(surface, onWhite(media[0]));
   } else if (media.length && isGarment(to)) {
     // Two files at once fill the front and the back.
-    const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
+    const sides = media.length > 1 ? ['front', 'back'] : [aim.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
   } else if (media.length) {
     if (to === 'logo' || to === 'model') to = 'panel'; const put = (i, m) => { art = Object.assign([...art], { [i]: onWhite(m) }); };
     if (media.length === 1) put(chosen, media[0]);
@@ -181,7 +186,7 @@ async function addFiles(files) {
     }
   }
   if (to !== was) { edit({ kind: to }); if (to === 'model') say('Tap any part of your model, then add an image to it.'); }
-  quiet();
+  quiet(shown);
   sync(); rebuild(); goTo(S.view); refocus();
   const v = longest(); if (v && media.includes(v) && v.duration > S.secs + .5) say(`Your video is ${Math.round(v.duration)} seconds and the film is ${S.secs}. To show more of it, open Motion and tap Match video.`);
 }
@@ -319,7 +324,7 @@ function anyColour(value, on, input, done) { const l = document.createElement('l
 const options = (box, map, on) => box.append(...Object.entries(map).map(([v, name]) => button(v, name, () => on(v))));
 const names = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.name || v[0]]));
 for (const [k, name] of Object.entries(KINDS)) {
-  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || kind() === 'model')) { openPicker(GLB); return; } if (k !== kind()) { change(() => { edit({ kind: k }); quiet(); }, () => { S.pin = null; rebuild(); sync(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
+  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || kind() === 'model')) { openPicker(GLB); return; } if (k !== kind()) { change(() => { const were = videos(); edit({ kind: k }); quiet(were); }, () => { S.pin = null; rebuild(); sync(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
   if (k === 'model') b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM3.500 7.300 12 12l8.500-4.700M12 12v9.500"/></svg>');
   else { const im = new Image(); im.src = `img/${k}.png`; im.alt = ''; b.prepend(im); } $('things').append(b);
 }
@@ -409,14 +414,15 @@ $('leanOn').onclick = () => {
 /* ---------- several objects ---------- */
 const copyOf = (t, k = t.kind) => newItem(k, { fin: { ...t.fin }, pose: t.pose });
 // Pause the videos that are no longer on any object.
-function quiet() { const on = videos(); art.forEach(v => v?.pause && !on.includes(v) && v.pause()); }
+function quiet(were) { const on = videos(); were.forEach(v => on.includes(v) || v.pause()); }
 function addItem() {
   if (S.items.length >= MOST) return;
   change(() => { S.items = [...S.items, copyOf(item())]; art = art.slice(0, S.items.length - 1); chosen = S.items.length - 1; S.pin = null; if (!['block', 'round'].includes(standOf())) { S.level = true; const y = S.items[0].at.y; S.items = S.items.map(t => t.on === null ? { ...t, at: { ...t.at, y } } : t); } }, () => { rebuild(); sync(); goTo(S.view); refocus(); });
   show('device'); say(`Object ${chosen + 1} added. Pick what it is, then give it its own image.`);
 }
 function dropItem(i) {
-  change(() => { S.items = S.items.filter((t, j) => j !== i).map(t => t.on === null ? t : { ...t, on: t.on === i ? S.items.length : t.on > i ? t.on - 1 : t.on }); art = [0, 1, 2].filter(j => j !== i).map(j => art[j]); chosen = Math.max(0, Math.min(i, S.items.length - 1)); S.pin = null; quiet(); }, () => { rebuild(); sync(); goTo(S.view); refocus(); });
+  aims.forEach(a => { a.i = a.i === i ? -1 : a.i > i ? a.i - 1 : a.i; });
+  change(() => { const were = videos(); S.items = S.items.filter((t, j) => j !== i).map(t => t.on === null ? t : { ...t, on: t.on === i ? S.items.length : t.on > i ? t.on - 1 : t.on }); art = [0, 1, 2].filter(j => j !== i).map(j => art[j]); chosen = Math.max(0, Math.min(i, S.items.length - 1)); S.pin = null; quiet(were); }, () => { rebuild(); sync(); goTo(S.view); refocus(); });
 }
 function syncItems() {
   const box = $('count'), focused = box.contains(document.activeElement);
