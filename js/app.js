@@ -199,7 +199,7 @@ function fit() {
 let last = performance.now();
 function tick(now) {
   if (!hold) requestAnimationFrame(tick);
-  const dt = Math.min(.1, (now - last) / 1000); last = now; if (busy) return;
+  const dt = clamp((now - last) / 1000, 0, .1); last = now; if (busy) return;
   if (playing) {
     t += dt; age += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { finish(); return; } }
     // How many renders fit in a frame is settled early on. Changing it later shows as a flicker once the camera slows down.
@@ -489,13 +489,21 @@ addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey &
 /* ---------- start ---------- */
 // Phones sometimes take the graphics memory back while the page is in the background. Light and objects are made again.
 canvas.addEventListener('webglcontextrestored', () => { st.renew(); sync(); rebuild(); shots(); dirty(); });
+// The first render prepares the graphics and is slow. The ones after it show how fast this device draws, so the film starts at full quality.
+function first(film) {
+  if (film) { pose(0, true); st.aim(viewOf(filmView(playing, 0)), frame); } else { pose(); st.aim(live(), frame); }
+  const g = st.r.getContext(), done = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); st.sample(0); st.present(); done();
+  const t0 = performance.now(); for (let i = 1; i < 9; i++) st.sample(i); st.present(); done(); cost = clamp((performance.now() - t0) / 8, 1, 60); marks();
+}
 // Every load starts from the defaults. saved is only given when the page is swapped for a newer version while open.
 async function start(saved) {
   try { localStorage.removeItem('motioncrate-look-2'); } catch {}
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
   try { const p = typeof saved === 'string' && accept(JSON.parse(saved)); if (p) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
-  show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left'); $('loading').hidden = true;
-  new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); requestAnimationFrame(tick); if (!calm && !saved) setTimeout(() => play(), 700);
+  show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left');
+  // The opening film starts on its first picture, drawn before the loading screen goes, so the final view never shows first.
+  const film = !calm && !saved; if (film) play(); first(film); $('loading').hidden = true;
+  new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); last = performance.now(); requestAnimationFrame(tick);
   window.claude?.hot?.snapshot?.(pack);
 }
 window.mc = { S, st, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
