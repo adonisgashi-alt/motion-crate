@@ -15,7 +15,7 @@ export class Pace {
   }
   // every: how many beats each picture stays up. n: how many renders go into it. Every beat gets a new picture if at least
   // want renders fit in it. Otherwise pictures come at an even 60 a second, or slower only when a single render needs longer.
-  plan(want = 3) {
+  plan(want = 2) {
     const c = this.cost * this.load, room = this.beat * .8, most = Math.max(1, Math.round(1000 / 60 / this.beat)); let every = 1;
     while (every < most && room * every < c * want) every++; every = Math.max(every, Math.min(8, Math.ceil(c / room - .05)));
     return { every, n: clamp(Math.floor(room * every / c), 1, 10) };

@@ -258,7 +258,7 @@ function dirty() { st.n = 0; pace.touch(); }
 // Waits for the graphics chip by reading back one pixel of the picture being built up, which depends on every render in it.
 function drained() { const g = st.r.getContext(); st.r.setRenderTarget(st.sum); g.readPixels(0, 0, 1, 1, g.RGBA, g.FLOAT, new Float32Array(4)); }
 // A strong lens blur needs more renders to look smooth.
-const wanted = () => S.soft === 'depth' && S.blur > 30 ? 5 : 3;
+const wanted = () => S.soft === 'depth' && S.blur > 30 ? 4 : 2;
 // The canvas fills the window. The exported frame sits in the clear space between the header and the dock.
 // On a phone held sideways the dock stands on the right, so the clear space is to its left.
 const sideways = matchMedia('(max-height:500px) and (min-width:560px)');
