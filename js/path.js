@@ -2,8 +2,9 @@
 // Each stretch gets time in proportion to how far the picture travels in it, so the pace stays even, and the way
 // through the views is one smooth curve.
 const read = v => [v.th, v.ph, Math.log(v.z), ...v.t, ...v.f], angle = Math.PI / 2;
-// How far apart two views look: turning, zooming and sliding, on about the same scale. Up close, everything moves more in the picture.
-const apart = (a, b) => Math.hypot(b.th - a.th, b.ph - a.ph, 1.5 * Math.log(b.z / a.z), 4 * Math.hypot(...b.t.map((x, i) => x - a.t[i]))) / Math.sqrt(a.z * b.z);
+// How far apart two views look: turning, zooming, sliding and moving the focus, on about the same scale. Up close, everything moves more in the picture.
+const gap = (a, b) => Math.hypot(...a.map((x, i) => b[i] - x)), depth = v => v.f.map((x, i) => x - v.t[i]);
+const apart = (a, b) => Math.hypot(b.th - a.th, b.ph - a.ph, 1.5 * Math.log(b.z / a.z), 4 * gap(a.t, b.t), 2 * gap(depth(a), depth(b))) / Math.sqrt(a.z * b.z);
 
 // Share of the way covered at moment u. It picks up speed, keeps it, then brakes to a clear stop instead of creeping up to it.
 export function glide(u, secs) {
