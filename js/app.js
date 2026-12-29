@@ -9,6 +9,7 @@ import { isGarment, readyGarment, printTexture, movePrints, SPOTS, widest } from
 import { MOST, ZERO, newItem, scales, pair, tidy, against, rest } from './layout.js';
 import { drafts } from './drafts.js';
 import { Pace } from './pace.js';
+import { glide, path } from './path.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -216,8 +217,10 @@ function frames() {
   return MOVES[S.move][2].map(([a, b, k, q = [0, 0, 0]]) => [a, b, k, laid(q)]).map(([a, b, k, o]) => ({ th: v.th + a * D, ph: low(clamp(v.ph + b * D, Math.min(.3, v.ph), Math.max(1.7, v.ph)), v.z * k, v.t[1] + o[1]), z: v.z * k, t: v.t.map((x, i) => x + o[i]), f: v.f.map((x, i) => x + (S.pin === null ? o[i] : 0)) }));
 }
 const cr = (a, b, c, d, u) => .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u);
+const ways = new WeakMap();
 function filmView(F, u) {
   const n = F.length; if (n === 1) return F[0];
+  if (S.move === 'own') { if (!ways.has(F)) ways.set(F, path(F)); return ways.get(F)(glide(u, S.secs)); }
   u = clamp(u, 0, 1); const e = u * u * u * (u * (6 * u - 15) + 10), x = e * (n - 1), i = Math.min(n - 2, Math.floor(x)), k = x - i;
   // Extend past both ends so a two-view move stays a straight, even glide.
   const get = (p, j) => { const v = m => j === undefined ? F[m][p] : F[m][p][j], b = v(i), c = v(i + 1); return cr(i ? v(i - 1) : 2 * b - c, b, c, i + 2 < n ? v(i + 2) : 2 * c - b, k); };
@@ -225,7 +228,7 @@ function filmView(F, u) {
 }
 // film: whether this is a moment in a film, or the still picture. A film ends exactly on the still picture.
 // The gentle floating comes to rest with the camera, except in moves that are made to loop.
-const REST = .2, flow = u => S.move === 'spin' || S.move === 'float' ? u : 1 - (1 - u) ** 1.6;
+const REST = .2, flow = u => S.move === 'spin' || S.move === 'float' ? u : S.move === 'own' ? glide(u, S.secs) : 1 - (1 - u) ** 1.6;
 const UP = new THREE.Vector3(0, 1, 0);
 function pose(u = 0, film = false) {
   const free = standOf() === 'float', gs = st.root.children, level = S.level && many();
@@ -294,7 +297,11 @@ let settle = 0, settleBy = 0;
 // Keeps the picture on screen until its replacement has this many renders, but never for long.
 function keepUp(n) { settle = n; settleBy = performance.now() + 500; }
 function play(n = 0) { cue(0); videos().forEach(v => v.play().catch(() => {})); playing = frames(); t = settle = 0; loops = n; icon(true); }
-function finish() { stop(); keepUp(24); }
+function finish() {
+  const end = S.move === 'own' && playing.at(-1), at = v => JSON.stringify([v.th, v.ph, v.z, v.t, v.f]); stop();
+  // Your own film stays on its last view instead of jumping to where you were. Undo goes back there.
+  if (end && at(end) !== at(S.view)) { remember(); S.preset = ''; press($('angles'), ''); goTo({ ...end }); } keepUp(24);
+}
 function stop() { settle = 0; if (!playing) return; playing = false; if (parked !== null) { roll(); cue(parked); } dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
 
 /* ---------- state ---------- */
