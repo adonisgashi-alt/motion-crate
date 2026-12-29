@@ -34,7 +34,7 @@
 <section id="dock" aria-label="Controls">
   <div class="pane" id="pane-device" role="tabpanel" aria-label="Object">
     <div id="things" class="scroll"></div>
-    <div class="row"><div class="dots" id="finish"></div><span id="finishName"></span><div class="seg" id="count" role="group" aria-label="How many"></div></div>
+    <div class="row"><div class="dots" id="finish"></div><span id="finishName"></span><div class="seg" id="count" role="group" aria-label="Objects in the scene"></div><button id="fewer" type="button" class="round" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7"/></svg></button><button id="add" type="button" class="round" aria-label="Add another object"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.500v13M5.500 12h13"/></svg><span>Add another</span></button></div>
   </div>
   <div class="pane" id="pane-print" role="tabpanel" aria-label="Print" hidden>
     <div class="row"><div class="seg fill" id="side" role="group" aria-label="Side"></div><div class="seg fill" id="spot" role="group" aria-label="Position"></div><button id="unprint" type="button" hidden>Remove</button></div>
@@ -42,9 +42,20 @@
     <label class="slide" for="printY"><span>Below collar</span><input id="printY" type="range" min="1" max="40" step="1"><output></output></label>
   </div>
   <div class="pane" id="pane-place" role="tabpanel" aria-label="Place" hidden>
-    <div id="stands" role="group" aria-label="Stands on"></div>
-    <div class="seg fill" id="poses" role="group" aria-label="Pose"></div>
-    <div class="turnRow"><label class="slide" for="turn"><span>Turn</span><input id="turn" type="range" min="-180" max="180" step="1"></label><button id="home" type="button">Reset</button></div>
+    <div class="turnRow"><div class="seg fill" id="placeParts" role="group" aria-label="Part of placing"></div><button id="home" type="button">Reset</button></div>
+    <div class="sub" id="place-stand">
+      <div id="stands" role="group" aria-label="Stands on"></div>
+      <div class="seg fill" id="poses" role="group" aria-label="Pose"></div>
+    </div>
+    <div class="sub" id="place-angle" hidden>
+      <label class="slide" for="turn"><span>Turn</span><input id="turn" type="range" min="-180" max="180" step="1"><output></output></label>
+      <label class="slide" for="tilt"><span>Tilt</span><input id="tilt" type="range" min="-90" max="90" step="1"><output></output></label>
+      <label class="slide" for="roll"><span>Roll</span><input id="roll" type="range" min="-180" max="180" step="1"><output></output></label>
+    </div>
+    <div class="sub" id="place-spot" hidden>
+      <div class="picks"><button id="level" type="button">Same height</button><button id="leanOn" type="button"></button><button id="more" type="button">Add another object</button></div>
+      <div class="turnRow"><label class="slide" for="high"><span>Height</span><input id="high" type="range" min="-100" max="100" step="1"></label><label class="slide" for="size"><span>Size</span><input id="size" type="range" min="30" max="250" step="1"><output></output></label></div>
+    </div>
   </div>
   <div class="pane" id="pane-scene" role="tabpanel" aria-label="Scene" hidden>
     <div class="seg fill" id="sceneParts" role="group" aria-label="Part of the scene"></div>

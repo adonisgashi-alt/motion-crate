@@ -6,6 +6,7 @@ import { SOLIDS, GRADIENTS, isGradient, known, colourAt, swatch } from './backdr
 import { Stands, STANDS, POSES } from './stands.js';
 import { build, parseLogo, FINISHES } from './objects.js';
 import { isGarment, readyGarment, printTexture, movePrints, SPOTS, widest } from './garments.js';
+import { MOST, ZERO, newItem, scales, pair, tidy, against, rest } from './layout.js';
 import { drafts } from './drafts.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
@@ -29,18 +30,23 @@ const MOVES = {
   float: ['Still', 'The camera holds still on your angle.', [[0, 0, 1]]],
   own: ['Your own', '', null],
 };
-const S = { kind: 'iphone', fin: {}, count: 1, back: '#f0f0f2', mix: ['#5b7ff0', '#ff9fb0', '#ffd9a0'], stand: 'auto', pose: 'up', at: [], soft: 'depth', pin: null, mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [], side: 'front', print: { front: { ...SPOTS.centre[1] }, back: { ...SPOTS.large[1] } } };
+const S = { items: [newItem('iphone')], level: false, back: '#f0f0f2', mix: ['#5b7ff0', '#ff9fb0', '#ffd9a0'], stand: 'auto', soft: 'depth', pin: null, mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [], side: 'front', print: { front: { ...SPOTS.centre[1] }, back: { ...SPOTS.large[1] } } };
 const FRESH = JSON.stringify(S);
 // Laptops and desktops stand on the floor until told otherwise. Everything else floats.
-const standOf = () => S.stand === 'auto' ? GROUNDED[S.kind] ? 'floor' : 'float' : S.stand;
+const standOf = () => S.stand === 'auto' ? S.items.some(t => GROUNDED[t.kind]) ? 'floor' : 'float' : S.stand;
 // Laptops, desktops and clothing only make sense upright.
-const oneWay = () => GROUNDED[S.kind] || isGarment(S.kind);
-const poseOf = () => oneWay() ? 'up' : S.pose, tilt = () => POSES[poseOf()][1] * D, tone = (y = 0, x = 0) => colourAt(S.back, S.mix, x, y);
-const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] === '#') ? S.fin[k] : Object.keys(FINISHES[k])[0];
+const oneWay = k => GROUNDED[k] || isGarment(k);
+// Without a number: the pose of the scene as a whole, which is flat only when everything lies flat.
+const poseOf = i => { if (i !== undefined) return oneWay(S.items[i].kind) ? 'up' : S.items[i].pose; const l = S.items.map((t, j) => t.on === null ? poseOf(j) : null).filter(Boolean); return l.every(p => p === l[0]) ? l[0] : 'up'; };
+// Controls work on the chosen object.
+let chosen = 0; const item = () => S.items[chosen], kind = () => item().kind, many = () => S.items.length > 1;
+const edit = (more, i = chosen) => { S.items = S.items.map((t, j) => j === i ? { ...t, ...more } : t); }, moveTo = (more, i = chosen) => edit({ at: { ...S.items[i].at, ...more } }, i);
+const tilt = () => POSES[poseOf()][1] * D, tone = (y = 0, x = 0) => colourAt(S.back, S.mix, x, y);
+const finishOf = (i = chosen) => { const { kind: k, fin } = S.items[i]; return FINISHES[k][fin[k]] || (isGarment(k) && fin[k]?.[0] === '#') ? fin[k] : Object.keys(FINISHES[k])[0]; }, setFinish = f => edit({ fin: { ...item().fin, [kind()]: f } });
 
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 178 * D; ctl.zoomSpeed = .7;
-let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, skin = [], size = 2, rise = 1, hinted = false, frame = { hf: 1, x: 0, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
+let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, skin = [], size = 2, rise = 1, hinted = false, frame = { hf: 1, x: 0, y: 0 }, tab = 'device', part3 = 'back', part4 = 'stand';
 let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0, draft = null;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
@@ -56,38 +62,67 @@ const ratio = s => (s.videoWidth || s.width) / (s.videoHeight || s.height);
 const printOf = side => ownPrints ? prints[side] : samples[side] ||= printArt(side);
 const printTex = side => { const p = printOf(side); return p && printTexture(p, st.r.capabilities.getMaxAnisotropy()); };
 function rebuild() {
-  st.root.traverse(o => { if (o.isMesh) { if (S.kind !== 'model' && !o.userData.shared) o.geometry.dispose(); o.material.emissiveMap?.dispose(); o.material.userData.prints?.forEach(t => t?.dispose()); } });
-  st.stands.clear(); st.root.clear(); const made = [], on = standOf(), lean = tilt();
-  for (let i = 0; i < S.count; i++) {
+  st.root.children.forEach(g => g.traverse(o => { if (o.isMesh) { if (g.userData.kind !== 'model' && !o.userData.shared) o.geometry.dispose(); o.material.emissiveMap?.dispose(); o.material.userData.prints?.forEach(t => t?.dispose()); } }));
+  st.root.clear(); S.items = tidy(S.items); chosen = Math.min(chosen, S.items.length - 1); let worn = 0;
+  S.items.forEach(({ kind }, i) => {
+    const finish = finishOf(i); let m;
     // A pair of garments shows the front of one and the back of the other.
-    if (isGarment(S.kind)) { made.push(build(S.kind, { finish: finishOf(S.kind), front: printTex('front'), back: printTex('back'), print: S.print, flip: i % 2 === 1 })); continue; }
-    const src = art.length ? art[i % art.length] : sampleFor(S.kind, i);
-    // A wide design turns a phone or tablet on its side.
-    const turned = art.length > 0 && ratio(src) > 1.15 && (S.kind === 'iphone' || S.kind === 'ipad');
-    made.push(build(S.kind, { tex: texture(src), finish: finishOf(S.kind), backdrop: tone(), shapes: logoArt, source: model, turned }));
-  }
-  // Pose each one, then measure it, so it rests exactly on whatever it stands on.
-  const sizes = made.map(m => { m.group.rotation.set(lean, 0, 0, 'YXZ'); return Stands.measure(m.group, on); });
-  const w = Math.max(...made.map(m => m.w)), h = Math.max(...made.map(m => m.h)), plinth = on === 'block' || on === 'round';
-  const gap = Math.max(w * (S.kind === 'iphone' ? 1.22 : 1.09), plinth ? Math.max(...sizes.map(m => m.span + (on === 'block' ? m.deep * .14 : 0))) + .14 : 0), tall = made.map((m, i) => Stands.height(on, i, S.count));
-  const lift = Math.max(...tall) * .5, low = Math.min(...sizes.map(m => m.b.min.y)), ground = low + lift - Math.max(...tall);
-  made.forEach((m, i) => {
-    const x = i - (S.count - 1) / 2, side = Math.abs(x), g = m.group; st.stands.put(g, on, sizes[i], tall[i], lean > -1 ? lean : 0);
-    g.position.set(x * gap, on === 'float' ? 0 : ground + tall[i] - sizes[i].b.min.y, -side * side * .45); g.rotation.y = -x * 16 * D;
-    Object.assign(g.userData, { home: g.position.clone(), face: g.rotation.y, i }); st.root.add(g);
+    if (isGarment(kind)) m = build(kind, { finish, front: printTex('front'), back: printTex('back'), print: S.print, flip: worn++ % 2 === 1 });
+    else {
+      const src = art[i] || sampleFor(kind, i);
+      // A wide design turns a phone or tablet on its side.
+      const turned = !!art[i] && ratio(src) > 1.15 && (kind === 'iphone' || kind === 'ipad');
+      m = build(kind, { tex: texture(src), finish, backdrop: tone(), shapes: logoArt, source: model, turned });
+    }
+    m.group.userData = { i, kind, w: m.w, h: m.h, deck: m.deck, cloud: Stands.cloud(m.group) }; st.root.add(m.group);
+  });
+  layout();
+}
+// Gives every object its own spot, resting exactly on whatever it stands on, and puts together what goes under it.
+function layout() {
+  const on = standOf(), plinth = on === 'block' || on === 'round', gs = st.root.children, ks = scales(S.items), quat = (x, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, 0, z, 'YXZ'));
+  S.items.forEach((it, i) => {
+    const u = gs[i].userData, tilt = (it.on === null ? POSES[poseOf(i)][1] : against(S.items[it.on])) * D + it.at.tilt * D, roll = it.at.roll * D;
+    // base is the box before any fine turning, which decides the spots, so an object turns in place instead of pushing the others aside.
+    Object.assign(u, { k: ks[i], tilt, roll, base: Stands.box(u.cloud, quat(POSES[poseOf(i)][1] * D), ks[i]), now: Stands.box(u.cloud, quat(tilt, roll), ks[i]) });
+    gs[i].scale.setScalar(ks[i]); gs[i].position.set(0, 0, 0); gs[i].rotation.set(tilt, 0, roll, 'YXZ'); gs[i].updateMatrixWorld(true);
+  });
+  const slots = gs.filter((g, i) => S.items[i].on === null), n = slots.length, level = S.level && n > 1;
+  // Work out the ones that lean, and make plinths big enough for them too.
+  gs.forEach((g, i) => { const it = S.items[i]; if (it.on === null) return; const h = gs[it.on]; g.userData.hold = rest({ g, ...g.userData }, { g: h, ...h.userData }, { ...it.at, tilt: g.userData.tilt, roll: g.userData.roll }); });
+  const plans = slots.map(({ userData: u }) => { const box = u.now.clone(); gs.forEach((g, i) => S.items[i].on === u.i && box.union(g.userData.hold.box)); return { box, own: Stands.plan(u.now, on), base: Stands.plan(u.base, on), under: Stands.plan(box, on) }; });
+  const wide = slots.map(({ userData: u }) => u.w * u.k / S.items[u.i].at.size), span = slots.map((g, j) => plinth ? Math.max(plans[j].base.span, plans[j].box.equals(plans[j].own.b) ? 0 : plans[j].under.span) : wide[j]), extra = j => on === 'block' ? plans[j].base.deep * .07 : 0;
+  // How far each one reaches to its left (-1) and right (1). A plinth shared with something leaning isn't centred.
+  const side = (j, s) => Math.max(wide[j] / 2, span[j] / 2 + (plinth && S.items.some(t => t.on === slots[j].userData.i) ? s * (plans[j].box.min.x + plans[j].box.max.x) / 2 : 0));
+  const xs = [0]; for (let j = 1; j < n; j++) { const phones = [j - 1, j].every(q => slots[q].userData.kind === 'iphone'); xs.push(xs[j - 1] + Math.max((wide[j - 1] + wide[j]) / 2 * (phones ? 1.22 : 1.09), plinth ? side(j - 1, 1) + extra(j - 1) + side(j, -1) + extra(j) + .14 : 0)); }
+  const left = Math.min(...xs.map((x, j) => x - side(j, -1))), right = Math.max(...xs.map((x, j) => x + side(j, 1))), run = xs[n - 1];
+  const tall = slots.map((g, j) => level ? Stands.height(on, 0, 1) : Stands.height(on, j, n)), h = Math.max(...slots.map(({ userData: u }) => u.h * u.k / S.items[u.i].at.size)), lift = Math.max(...tall) * .5, low = Math.min(...slots.map(g => g.userData.base.min.y)), ground = low + lift - Math.max(...tall);
+  st.stands.clear();
+  slots.forEach((g, j) => {
+    const x = j - (n - 1) / 2, u = g.userData;
+    u.home = new THREE.Vector3(xs[j] - (left + right) / 2, on === 'float' ? low - u.base.min.y : ground + tall[j] - u.now.min.y, -x * x * .45); u.face = -x * 16 * D; u.tall = tall[j]; u.plan = plans[j];
+  });
+  // What goes under each one is measured with it standing at the middle.
+  gs.forEach((g, i) => {
+    const u = g.userData, it = S.items[i], still = Math.abs(it.at.roll) < 1 && u.tilt < -4 * D && u.tilt > -60 * D && lifted(it) < .01;
+    if (it.on === null) st.stands.put(g, on, u.plan.own, u.tall, still ? u.tilt : 0, { under: u.plan.under, lift: on === 'float' ? 0 : lifted(it) });
+    else st.stands.put(g, gs[it.on].userData.deck !== undefined ? 'deck' : on, Stands.plan(u.now, 'floor'), 0, 0, { reach: .1 });
   });
   // Make room for the whole group: its height, its width, and its depth when it lies flat.
-  const span = Math.max(w, ...(plinth ? sizes.map(m => m.span) : [])), total = gap * (S.count - 1) + span, deep = poseOf() === 'flat' ? (Math.max(span, ...sizes.map(m => m.d)) + gap * (S.count - 1) * .41) / 1.25 : 0;
-  size = Math.max(h + lift, total / (FORMATS[S.format][1] * 1.05), deep, .9); rise = Math.min(1, (h + lift) / size); chosen = Math.min(chosen, S.count - 1);
+  const total = right - left, deep = poseOf() === 'flat' ? (Math.max(...span, ...plans.map(p => p.base.d)) + run * .41) / 1.25 : 0;
+  size = Math.max(h + lift, total / (FORMATS[S.format][1] * 1.05), deep, .9); rise = Math.min(1, (h + lift) / size);
   ctl.minDistance = size * .5; ctl.maxDistance = size * 14; st.surface = on; st.floor.position.y = on === 'float' ? low - .16 : ground; st.stands.reflect(on === 'gloss', st.root); place();
 }
-// Put every object where it was dragged and turned to.
+const lifted = it => standOf() === 'float' ? it.at.y : Math.max(0, it.at.y), ONE = new THREE.Vector3(1, 1, 1);
+// Put every object where it was dragged and turned to. One that leans goes along with what it leans on.
 function place() {
-  let far = 0; st.root.children.forEach(g => { const { home, face, i } = g.userData, [x = 0, y = 0, z = 0, turn = 0] = S.at[i] || []; g.userData.rest = home.clone().add(new THREE.Vector3(x, standOf() === 'float' ? y : 0, z)); g.userData.turn = face + turn * D; far = Math.max(far, Math.abs(x), Math.abs(z)); });
+  let far = 0; const gs = st.root.children, set = (u, rest, turn) => { u.rest = rest; u.turn = turn; };
+  gs.forEach((g, i) => { const u = g.userData, { at, on } = S.items[i]; if (on !== null) return; set(u, u.home.clone().add(new THREE.Vector3(at.x, lifted(S.items[i]), at.z)), u.face + at.turn * D); far = Math.max(far, Math.abs(at.x), Math.abs(at.z)); u.still = new THREE.Matrix4().compose(u.rest, new THREE.Quaternion().setFromEuler(new THREE.Euler(u.tilt, u.turn, u.roll, 'YXZ')), ONE); });
+  gs.forEach((g, i) => { const u = g.userData, it = S.items[i]; if (it.on === null) return; const h = gs[it.on].userData; u.still = new THREE.Matrix4().makeRotationY(h.turn).setPosition(h.rest).multiply(u.hold.local); set(u, new THREE.Vector3().setFromMatrixPosition(u.still), h.turn + it.at.turn * D); });
   st.reach(far > .4 || size > 3.4); pose(); dirty();
 }
 // The uploaded videos on show now: on a model's parts, or on the screens.
-function videos() { const on = []; if (S.kind === 'logo') return on; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art.slice(0, S.count)); return on.filter(v => v.videoWidth); }
+function videos() { const on = new Set(); S.items.forEach(({ kind }, i) => { if (kind === 'logo') return; if (kind === 'model') model?.traverse(o => o.userData.art && on.add(o.material.map.image)); else if (isGarment(kind)) Object.values(prints).forEach(p => p && on.add(p)); else if (art[i]) on.add(art[i]); }); return [...on].filter(v => v.videoWidth); }
 const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const W = im.width || 1600, H = im.height || 1200, k = Math.min(f.type.includes('svg') ? 2400 / Math.max(W, H) : 1, 4096 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, W * k); c.height = Math.max(1, H * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c); }; im.onerror = no; im.src = u; });
 // Moves a video to a moment and waits until that picture is there. Recordings made in a browser only learn their length this way.
 const seek = (v, t) => new Promise(r => { const done = () => { clearTimeout(late); v.removeEventListener('seeked', done); r(); }, late = setTimeout(done, 5000); v.addEventListener('seeked', done); v.currentTime = t; });
@@ -116,29 +151,42 @@ const keep = async (f, made) => { origin.set(made, await copy(f).catch(() => f))
 function dress(mesh, media) {
   const x = texture(media); x.flipY = false; const now = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); skin = [...skin, { mesh, was: mesh.material, had: !!mesh.userData.art, now }]; mesh.material = now; mesh.userData.art = true;
 }
+// Files take a moment to load. Each load remembers which object it is for, even when another is chosen or removed meanwhile.
+const aims = new Set();
 async function addFiles(files) {
-  const media = []; let kind = S.kind, newModel, newLogo;
+  const aim = { i: chosen, side: S.side, part: surface }, media = [], first = kind(); let newModel, newLogo; aims.add(aim);
   for (const f of files) {
     const n = f.name.toLowerCase(), svg = n.endsWith('.svg') || f.type === 'image/svg+xml';
     try {
-      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = await keep(f, next); kind = 'model'; }
-      else if (svg && S.kind === 'logo') newLogo = await keep(f, parseLogo(await f.text()));
+      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = await keep(f, next); }
+      else if (svg && first === 'logo') newLogo = await keep(f, parseLogo(await f.text()));
       else media.push(await keep(f, f.type.startsWith('video/') || n.endsWith('.mov') ? await loadVideo(f) : await loadImage(f)));
     } catch { say(n.endsWith('.glb') ? "Couldn't open that model. Export it as a GLB without Draco compression." : svg ? "Couldn't find filled shapes in that SVG. Convert text and strokes to outlines first." : `Couldn't open ${f.name}. Try a JPG, PNG or MP4.`); }
   }
-  if (!media.length && !newModel && !newLogo) return;
+  aims.delete(aim); if (!media.length && !newModel && !newLogo) return;
+  if (aim.i < 0 || aim.i >= S.items.length) { media.forEach(m => m.pause?.()); return; }
+  chosen = aim.i; const was = kind(), shown = videos(); let to = newModel ? 'model' : was;
   stop(); if (media.length) { $('toast').hidden = true; parked = null; } remember();
   if (newModel) { model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = newModel; surface = null; skin = []; }
   if (newLogo) { logoArt = newLogo; ownLogo = true; }
-  if (media.length && S.kind === 'model' && kind === 'model' && surface) {
+  if (!newModel && aim.part) surface = aim.part;
+  if (media.length && was === 'model' && to === 'model' && surface) {
     if (surface.userData.art) surface.material.map.image.pause?.(); dress(surface, onWhite(media[0]));
-  } else if (media.length && isGarment(kind)) {
+  } else if (media.length && isGarment(to)) {
     // Two files at once fill the front and the back.
-    const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
+    const sides = media.length > 1 ? ['front', 'back'] : [aim.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
   } else if (media.length) {
-    art.forEach(a => a.pause?.()); art = media.slice(0, 3).map(onWhite); if (kind === 'logo' || kind === 'model') kind = 'panel'; if (art.length > 1) S.count = art.length;
+    if (to === 'logo' || to === 'model') to = 'panel'; const put = (i, m) => { art = Object.assign([...art], { [i]: onWhite(m) }); };
+    if (media.length === 1) put(chosen, media[0]);
+    else {
+      // Several at once fill the screens from left to right, adding more of the same object when there are too few.
+      while (S.items.length < Math.min(media.length, MOST)) S.items = [...S.items, copyOf(item(), to)];
+      let k = 0; S.items.forEach((t, i) => { const screen = i === chosen || !(isGarment(t.kind) || t.kind === 'logo' || t.kind === 'model'); if (screen && media[k]) put(i, media[k++]); });
+      if (k < media.length) { media.slice(k).forEach(m => m.pause?.()); say(`Used ${k} of your ${media.length} files, one for each screen.`); }
+    }
   }
-  if (kind !== S.kind) { S.kind = kind; if (kind === 'model') { S.count = 1; say('Tap any part of your model, then add an image to it.'); } }
+  if (to !== was) { edit({ kind: to }); if (to === 'model') say('Tap any part of your model, then add an image to it.'); }
+  quiet(shown);
   sync(); rebuild(); goTo(S.view); refocus();
   const v = longest(); if (v && media.includes(v) && v.duration > S.secs + .5) say(`Your video is ${Math.round(v.duration)} seconds and the film is ${S.secs}. To show more of it, open Motion and tap Match video.`);
 }
@@ -179,13 +227,15 @@ function filmView(F, u) {
 const REST = .2, flow = u => S.move === 'spin' || S.move === 'float' ? u : 1 - (1 - u) ** 1.6;
 const UP = new THREE.Vector3(0, 1, 0);
 function pose(u = 0, film = false) {
-  const lean = tilt(), free = standOf() === 'float';
-  st.root.children.forEach(g => {
-    const { rest, turn, i } = g.userData, a = (REST + (film ? flow(u) : 0) + i * .18) * 2 * Math.PI; g.position.copy(rest); g.rotation.set(lean, turn, 0, 'YXZ');
-    if (free) { g.position.y += Math.sin(a) * .035; g.rotation.x += Math.sin(a + 1) * .02; g.rotation.z = Math.cos(a) * .014; }
+  const free = standOf() === 'float', gs = st.root.children, level = S.level && many();
+  gs.forEach((g, i) => {
+    if (S.items[i].on !== null) return; const { rest, turn, tilt, roll } = g.userData, a = (REST + (film ? flow(u) : 0) + (level ? 0 : i * .18)) * 2 * Math.PI; g.position.copy(rest); g.rotation.set(tilt, turn, roll, 'YXZ');
+    if (free) { g.position.y += Math.sin(a) * .035; g.rotation.x += Math.sin(a + 1) * .02; g.rotation.z += Math.cos(a) * .014; }
     // Several objects turn together, like on a turntable, so they never cross.
-    if (S.move === 'spin' && film) { const q = u * 2 * Math.PI; g.rotation.y += q; if (S.count > 1) g.position.applyAxisAngle(UP, q); }
+    if (S.move === 'spin' && film) { const q = u * 2 * Math.PI; g.rotation.y += q; if (many()) g.position.applyAxisAngle(UP, q); }
   });
+  // What leans on another object moves as one with it.
+  gs.forEach((g, i) => { const on = S.items[i].on; if (on === null) return; const h = gs[on]; new THREE.Matrix4().compose(h.position, h.quaternion, ONE).multiply(h.userData.still.clone().invert()).multiply(g.userData.still).decompose(g.position, g.quaternion, new THREE.Vector3()); });
   st.stands.follow(); st.back.drift(film ? flow(u) : 0, Math.min(1, S.secs / 6));
 }
 const live = () => ({ pos: ctl.object.position, target: ctl.target, focus, mm: S.mm, blur: S.blur / 100 });
@@ -195,7 +245,7 @@ const which = o => { while (o.parent !== st.root) o = o.parent; return o.userDat
 function refocus() {
   if (S.pin !== null) return; const h = cast(frame.x, frame.y);
   // With two side by side, the middle of the frame can graze the far one, so its centre has to be there too.
-  const mid = h && (S.count === 1 || Math.abs(st.root.children[which(h.object)].position.clone().project(st.cam).x - frame.x) * st.cam.aspect < .12 * frame.hf);
+  const mid = h && (!many() || Math.abs(st.root.children[which(h.object)].position.clone().project(st.cam).x - frame.x) * st.cam.aspect < .12 * frame.hf);
   if (mid) focus.copy(h.point); else { const near = [...st.root.children].sort((a, b) => a.position.distanceTo(ctl.object.position) - b.position.distanceTo(ctl.object.position))[0]; if (near) focus.copy(near.position); }
   S.view = { ...S.view, f: focus.toArray().map(v => v / size) }; dirty();
 }
@@ -240,33 +290,32 @@ function stop() { settle = 0; if (!playing) return; playing = false; if (parked 
 /* ---------- state ---------- */
 const pack = () => JSON.stringify({ ...S, shots: S.shots.map(({ img, ...v }) => v) });
 // Undo keeps the settings together with the files that were on show.
-const snap = () => ({ p: pack(), art, front: prints.front, back: prints.back, ownPrints, logoArt, ownLogo, model, skin, draft });
-const same = (a, b) => !!a && Object.keys(b).every(k => a[k] === b[k]);
+const snap = () => ({ p: pack(), art, front: prints.front, back: prints.back, ownPrints, logoArt, ownLogo, model, skin, draft, chosen });
+const same = (a, b) => !!a && Object.keys(b).every(k => k === 'chosen' || a[k] === b[k]);
 function remember(s = snap()) { if (!same(past.at(-1), s)) past.push(s); if (past.length > 60) past.shift(); $('undo').disabled = false; }
 function restore(s) {
   const were = videos(); [...skin].reverse().forEach(({ mesh, was, had }) => { mesh.material = was; mesh.userData.art = had; }); s.skin.forEach(({ mesh, now }) => { mesh.material = now; mesh.userData.art = true; });
-  Object.assign(S, JSON.parse(s.p)); if (model !== s.model) surface = null; ({ art, ownPrints, logoArt, ownLogo, model, skin, draft } = s); Object.assign(prints, { front: s.front, back: s.back }); const now = videos();
-  were.forEach(v => now.includes(v) || v.pause()); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots();
+  Object.assign(S, JSON.parse(s.p)); if (model !== s.model) surface = null; ({ art, ownPrints, logoArt, ownLogo, model, skin, draft } = s); chosen = Math.min(s.chosen || 0, S.items.length - 1); Object.assign(prints, { front: s.front, back: s.back }); const now = videos();
+  were.forEach(v => now.includes(v) || v.pause()); if (!model) S.items = S.items.map(t => t.kind === 'model' ? { ...t, kind: 'iphone' } : t); if (!isGarment(kind()) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots();
 }
 const press = (box, v) => { for (const b of box.children) if (b.dataset.v !== undefined) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
 function sync() {
-  const root = document.documentElement, c = tone(1), lum = .2126 * c.r + .7152 * c.g + .0722 * c.b, glow = isGradient(S.back);
+  syncPlace(); const root = document.documentElement, c = tone(1), lum = .2126 * c.r + .7152 * c.g + .0722 * c.b, glow = isGradient(S.back);
   root.style.setProperty('--stage', Studio.edge(tone())); root.style.setProperty('--on', lum > .2 ? '#1d1d1f' : '#fff');
   st.soft = S.soft; st.backdrop(S.back, S.mix, tone(-.7)); st.mood(S.mood, S.angle, glow ? [tone(.5, -.8), tone(-.8, .5)] : null); st.show.uniforms.grain.value = 0;
-  press($('things'), S.kind); press($('count'), S.count); press($('backdrop'), S.back); press($('grads'), S.back); $('mix').hidden = S.back !== 'g:own'; $('grads').querySelector('[data-v="g:own"] i').style.background = swatch('g:own', S.mix); [...$('mix').querySelectorAll('input')].forEach((i, k) => { i.value = S.mix[k]; i.previousElementSibling.style.background = S.mix[k]; });
-  press($('stands'), standOf()); press($('poses'), S.pose); $('poses').hidden = !!oneWay(); press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
-  const fs = FINISHES[S.kind], cur = finishOf(S.kind); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf(S.kind)) change(() => S.fin = { ...S.fin, [S.kind]: k }, rebuild); }))); if (isGarment(S.kind)) $('finish').append(anyColour(cur[0] === '#' ? cur : '#7a5cff', cur[0] === '#', c => { S.fin = { ...S.fin, [S.kind]: c }; $('finishName').textContent = 'Your colour'; rebuild(); }, sync)); press($('finish'), cur); $('finishName').textContent = fs[cur]?.name || 'Your colour'; syncPrint();
+  press($('things'), kind()); syncItems(); press($('backdrop'), S.back); press($('grads'), S.back); $('mix').hidden = S.back !== 'g:own'; $('grads').querySelector('[data-v="g:own"] i').style.background = swatch('g:own', S.mix); [...$('mix').querySelectorAll('input')].forEach((i, k) => { i.value = S.mix[k]; i.previousElementSibling.style.background = S.mix[k]; });
+  press($('stands'), standOf());  press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
+  const fs = FINISHES[kind()], cur = finishOf(); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf()) change(() => setFinish(k), rebuild); }))); if (isGarment(kind())) $('finish').append(anyColour(cur[0] === '#' ? cur : '#7a5cff', cur[0] === '#', c => { setFinish(c); $('finishName').textContent = 'Your colour'; rebuild(); }, sync)); press($('finish'), cur); $('finishName').textContent = fs[cur]?.name || 'Your colour'; syncPrint();
   roll(); const clip = longest(), fits = clip && matchLength(clip); $('match').hidden = !clip || S.secs === fits; $('secs').max = Math.max(15, S.secs, fits || 0);
-  $('count').hidden = S.kind === 'model';
-  for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { const e = $(id), v = id === 'turn' ? S.at[chosen]?.[3] || 0 : S[id]; e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); } $('home').disabled = !S.at.some(a => a?.some(v => v)); $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
+  for (const id of ['angle', 'mm', 'blur', 'secs']) { const e = $(id), v = S[id]; e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); } $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
-  const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : isGarment(S.kind) ? !!prints[S.side] : art.length > 0; $('pick').dataset.has = has;
-  $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : !has ? 'Add image or video' : art.some(a => a.videoWidth) ? 'Change video' : 'Change image or video';
+  const has = kind() === 'logo' ? ownLogo : kind() === 'model' ? !!model : isGarment(kind()) ? !!prints[S.side] : !!art[chosen]; $('pick').dataset.has = has;
+  $('pick').textContent = kind() === 'logo' ? (has ? 'Change logo' : 'Add your logo') : kind() === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(kind()) ? `${has ? 'Change' : 'Add'} ${S.side} design` : !has ? 'Add image or video' : art[chosen].videoWidth ? 'Change video' : 'Change image or video';
   dirty();
 }
 // How long the film is when it shows the whole video, within reason.
 const matchLength = v => clamp(Math.floor(v.duration * 10) / 10, 2, 60);
-function change(edit, after) { stop(); $('toast').hidden = true; const f = document.activeElement?.dataset?.v; remember(); edit(); sync(); after?.(); if (f && !document.activeElement?.dataset?.v) $('finish').querySelector(`[data-v="${f}"]`)?.focus({ preventScroll: true }); }
+function change(edit, after) { stop(); $('toast').hidden = true; const f = document.activeElement?.dataset?.v; remember(); edit(); S.items = tidy(S.items); sync(); after?.(); if (f && !document.activeElement?.dataset?.v) $('finish').querySelector(`[data-v="${f}"]`)?.focus({ preventScroll: true }); }
 
 /* ---------- controls ---------- */
 function button(v, name, on) { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = name; b.onclick = on; return b; }
@@ -275,16 +324,15 @@ function anyColour(value, on, input, done) { const l = document.createElement('l
 const options = (box, map, on) => box.append(...Object.entries(map).map(([v, name]) => button(v, name, () => on(v))));
 const names = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.name || v[0]]));
 for (const [k, name] of Object.entries(KINDS)) {
-  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || S.kind === 'model')) { openPicker(GLB); return; } if (k !== S.kind) { change(() => S.kind = k, () => { if (k === 'model') S.count = 1; S.pin = null; rebuild(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
+  const b = button(k, name, async () => { if (isGarment(k)) { try { b.setAttribute('aria-busy', 'true'); await readyGarment(k); } catch { say("Couldn't load that one. Check your connection and try again."); return; } finally { b.removeAttribute('aria-busy'); } } if (k === 'model' && (!model || kind() === 'model')) { openPicker(GLB); return; } if (k !== kind()) { change(() => { const were = videos(); edit({ kind: k }); quiet(were); }, () => { S.pin = null; rebuild(); sync(); S.preset ? look(S.preset) : (goTo(S.view), refocus()); }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } });
   if (k === 'model') b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.500 8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300zM3.500 7.300 12 12l8.500-4.700M12 12v9.500"/></svg>');
   else { const im = new Image(); im.src = `img/${k}.png`; im.alt = ''; b.prepend(im); } $('things').append(b);
 }
-options($('count'), { 1: '1', 2: '2', 3: '3' }, v => change(() => { S.count = +v; S.pin = null; }, () => { rebuild(); goTo(S.view); refocus(); }));
 options($('mood'), names(MOODS), v => change(() => S.mood = v));
 options($('angles'), names(ANGLES), v => change(() => look(v)));
 document.querySelectorAll('[data-set=format]').forEach(b => options(b, names(FORMATS), v => change(() => S.format = v, () => { rebuild(); fit(); goTo(S.view); shots(); rehearse(); })));
 options($('move'), names(MOVES), v => { change(() => S.move = v, shots); if (v !== 'own' || S.shots.length > 1) play(); });
-const matched = () => finishOf(S.kind) === 'match' && rebuild();
+const matched = () => S.items.some((t, i) => finishOf(i) === 'match') && rebuild();
 const setBack = v => change(() => S.back = v, matched);
 // A colour well: a swatch with the system colour picker behind it.
 function well(name, fill, value, set) {
@@ -303,22 +351,31 @@ options($('soft'), FOCUS, v => { if (v === S.soft) return; change(() => { S.soft
 
 /* ---------- placing ---------- */
 const ART = { float: '<path d="M8.500 3.500h7v11h-7z"/><path d="M8 20.500h8" stroke-dasharray="1.500 2"/>', floor: '<path d="M8.500 6.500h7v11h-7zM3 17.500h18"/>', gloss: '<path d="M8.500 3h7v9.500h-7zM3 12.500h18"/><path d="M8.500 15.500v5.500m7-5.500v5.500" stroke-dasharray="1.800 1.800"/>', block: '<path d="M9.500 3h5v9h-5zM5 12h14v8.500H5z"/>', round: '<path d="M9.500 2.500h5v9h-5z"/><ellipse cx="12" cy="13" rx="8" ry="2.500"/><path d="M4 13v5.500c0 1.400 3.600 2.500 8 2.500s8-1.100 8-2.500V13"/>' };
-for (const [k, name] of Object.entries(STANDS)) { const b = button(k, name, () => change(() => { S.stand = k; S.pin = null; }, () => { rebuild(); goTo(S.view); refocus(); })); b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ART[k]}</svg>`); $('stands').append(b); }
+for (const [k, name] of Object.entries(STANDS)) { const b = button(k, name, () => change(() => { if (standOf() === 'float' && k !== 'float') S.items = S.items.map(t => ({ ...t, at: { ...t.at, y: 0 } })); S.stand = k; S.pin = null; }, () => { rebuild(); goTo(S.view); refocus(); })); b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ART[k]}</svg>`); $('stands').append(b); }
 // Lying down or getting up changes which angles make sense, so the camera moves to the matching one.
-options($('poses'), names(POSES), v => { const was = poseOf() === 'flat'; change(() => { S.pose = v; S.pin = null; }, () => { rebuild(); if (was !== (v === 'flat')) look(S.preset || 'left'); else { goTo(S.view); refocus(); } }); });
-function shift(i, d) {
-  const old = S.at[i] || [0, 0, 0, 0], lim = size * 1.6, next = old.map((v, k) => k < 3 ? clamp(v + d[k], -lim, lim) : v), at = [0, 1, 2].map(k => S.at[k] || [0, 0, 0, 0]); at[i] = next; S.at = at;
-  if (S.pin === i) { focus.add(new THREE.Vector3(...[0, 1, 2].map(k => next[k] - old[k]))); S.view = { ...S.view, f: focus.toArray().map(v => v / size) }; } place(); $('home').disabled = false;
+options($('poses'), names(POSES), v => { const was = poseOf() === 'flat'; change(() => { edit({ pose: v, on: null, at: { ...item().at, ...(item().on === null ? {} : { x: 0, y: 0, z: 0 }), tilt: 0, roll: 0 } }); S.pin = null; }, () => { rebuild(); sync(); if (was !== (poseOf() === 'flat')) look(S.preset || 'left'); else { goTo(S.view); refocus(); } }); });
+// Changes where or how object i stands. Focus that was tapped goes along with its object.
+function adjust(run) {
+  const g = () => S.pin === null ? null : st.root.children[S.pin]?.userData.rest, was = g()?.clone(); run();
+  if (was && g()) { focus.add(g().clone().sub(was)); S.view = { ...S.view, f: focus.toArray().map(v => v / size) }; }
 }
-function choose(i) { chosen = i; sync(); }
+function shift(i, d) {
+  const { at, on } = S.items[i], lim = size * 1.6;
+  adjust(() => {
+    // One that leans slides along what it leans on.
+    if (on !== null) { const u = st.root.children[i].userData, t = st.root.children[on].userData.turn; moveTo({ x: clamp(at.x + (d[0] * Math.cos(t) - d[2] * Math.sin(t)) / (u.hold.reach || 1), -1, 1) }, i); layout(); }
+    else { moveTo({ x: clamp(at.x + d[0], -lim, lim), y: clamp(at.y + d[1], -lim, lim), z: clamp(at.z + d[2], -lim, lim) }, i); place(); }
+  }); syncPlace();
+}
+function choose(i) { if (i === chosen) return; chosen = i; sync(); }
 // A pointer's travel in pixels as a move in the scene: along the surface, or freely when floating.
 function travel(g, dx, dy) {
   const c = ctl.object.position, dist = c.distanceTo(g.position), k = dist * 24 / S.mm / (innerHeight * frame.hf), away = new THREE.Vector3().subVectors(g.position, c), steep = Math.abs(away.y) / away.length(); away.setY(0).normalize();
-  const m = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar(dx * k); if (standOf() === 'float') m.y -= dy * k; else m.addScaledVector(away, -dy * k / Math.max(steep, .4)); return m.toArray();
+  const m = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar(dx * k); if (standOf() === 'float' && !(S.level && many())) m.y -= dy * k; else m.addScaledVector(away, -dy * k / Math.max(steep, .4)); return m.toArray();
 }
-const pins = [0, 1, 2].map(i => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pin'; b.hidden = true; b.setAttribute('aria-label', `Move object ${i + 1}. Drag, or use the arrow keys.`); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>';
+const pins = [0, 1, 2].map(i => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pin'; b.hidden = true; b.setAttribute('aria-label', `Move object ${i + 1}. Drag, or use the arrow keys.`); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>' + `<b>${i + 1}</b>`; b.onclick = () => choose(i);
   b.onfocus = () => { if (chosen !== i) choose(i); };
-  b.onkeydown = e => { const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key]; if (!d) return; e.preventDefault(); if (!e.repeat) remember(); shift(i, travel(st.root.children[i], ...d)); };
+  b.onkeydown = e => { const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key]; if (!d || tab !== 'place') return; e.preventDefault(); if (!e.repeat) remember(); shift(i, travel(st.root.children[i], ...d)); };
   $('pins').append(b); return b; });
 let grab = null;
 addEventListener('pointerdown', e => {
@@ -328,36 +385,83 @@ addEventListener('pointerdown', e => {
 }, true);
 addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (!grab.moved && Math.hypot(dx, dy) < 4) return; if (!grab.moved) { grab.moved = true; remember(grab.before); } grab.x = e.clientX; grab.y = e.clientY; shift(grab.i, travel(st.root.children[grab.i], dx, dy)); });
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (!grab || e.pointerId !== grab.id) return; if (grab.moved) refocus(); grab = null; sync(); });
-$('turn').oninput = e => { stop(); shift(chosen, [0, 0, 0]); S.at[chosen][3] = +e.target.value; place(); sync(); }; $('turn').onchange = refocus;
+// The sliders for the chosen object. Height moves everything together while heights are locked.
+const FINE = { turn: v => ({ turn: v }), tilt: v => ({ tilt: v }), roll: v => ({ roll: v }), size: v => ({ size: v / 100 }), high: v => ({ y: v / 100 * highest() }) };
+const highest = () => size * .6, shown = id => { const a = item().at; return id === 'size' ? a.size * 100 : id === 'high' ? a.y / highest() * 100 : a[id]; };
+for (const [id, to] of Object.entries(FINE)) {
+  const e = $(id); e.addEventListener('pointerdown', () => remember()); e.addEventListener('keydown', () => remember()); e.onchange = refocus;
+  e.oninput = () => { stop(); const v = to(+e.value); adjust(() => { if (id === 'high' && S.level) S.items = S.items.map(t => t.on === null ? { ...t, at: { ...t.at, ...v } } : t); else moveTo(v); id === 'turn' && item().on === null ? place() : layout(); }); syncPlace(); };
+}
+options($('placeParts'), { stand: 'Surface', angle: 'Angle', spot: 'Position' }, v => { part4 = v; showPlace(); });
+function showPlace() { press($('placeParts'), part4); for (const k of ['stand', 'angle', 'spot']) $('place-' + k).hidden = k !== part4; }
+function syncPlace() {
+  const it = item(), leaning = it.on !== null, two = pair(S.items, chosen);
+  press($('poses'), leaning ? '' : it.pose); $('poses').hidden = !!oneWay(it.kind); $('high').min = standOf() === 'float' ? -100 : 0; $('high').disabled = leaning;
+  for (const id of Object.keys(FINE)) { const e = $(id), v = Math.round(shown(id)); e.value = v; e.style.setProperty('--p', (e.value - e.min) / (e.max - e.min) * 100 + '%'); const o = e.nextElementSibling; if (o) o.textContent = id === 'size' ? v + '%' : v + '°'; }
+  $('home').disabled = !S.items.some(t => t.on !== null || Object.keys(ZERO).some(k => t.at[k] !== ZERO[k]));
+  $('level').hidden = S.items.filter(t => t.on === null).length < 2; $('level').setAttribute('aria-pressed', S.level); $('leanOn').hidden = !two; $('more').hidden = many();
+  if (two) { const [a, h] = two.map(i => KINDS[S.items[i].kind]); $('leanOn').textContent = a === h ? 'Lean together' : `Lean ${a} on ${h}`; $('leanOn').setAttribute('aria-pressed', S.items[two[0]].on !== null); }
+}
+$('level').onclick = () => change(() => { S.level = !S.level; if (S.level) { const y = (item().on === null ? item() : S.items[item().on]).at.y; S.items = S.items.map(t => t.on === null ? { ...t, at: { ...t.at, y } } : t); } }, () => { layout(); syncPlace(); goTo(S.view); refocus(); });
+$('leanOn').onclick = () => {
+  const [a, h] = pair(S.items, chosen); change(() => {
+    const it = S.items[a]; S.pin = null; edit({ on: it.on === null ? h : null, at: { ...ZERO, size: it.at.size, x: it.on === null ? .8 : 0 } }, a); if (it.on !== null) return;
+    // Something has to carry the weight, so a floating pair comes down to the floor.
+    chosen = a; if (standOf() === 'float') { S.stand = 'floor'; S.items = S.items.map(t => ({ ...t, at: { ...t.at, y: 0 } })); }
+  }, () => { layout(); sync(); goTo(S.view); refocus(); });
+};
+
+/* ---------- several objects ---------- */
+const copyOf = (t, k = t.kind) => newItem(k, { fin: { ...t.fin }, pose: t.pose });
+// Pause the videos that are no longer on any object.
+function quiet(were) { const on = videos(); were.forEach(v => on.includes(v) || v.pause()); }
+function addItem() {
+  if (S.items.length >= MOST) return;
+  change(() => { S.items = [...S.items, copyOf(item())]; art = art.slice(0, S.items.length - 1); chosen = S.items.length - 1; S.pin = null; if (!['block', 'round'].includes(standOf())) { S.level = true; const y = S.items[0].at.y; S.items = S.items.map(t => t.on === null ? { ...t, at: { ...t.at, y } } : t); } }, () => { rebuild(); sync(); goTo(S.view); refocus(); });
+  show('device'); say(`Object ${chosen + 1} added. Pick what it is, then give it its own image.`);
+}
+function dropItem(i) {
+  aims.forEach(a => { a.i = a.i === i ? -1 : a.i > i ? a.i - 1 : a.i; });
+  change(() => { const were = videos(); S.items = S.items.filter((t, j) => j !== i).map(t => t.on === null ? t : { ...t, on: t.on === i ? S.items.length : t.on > i ? t.on - 1 : t.on }); art = [0, 1, 2].filter(j => j !== i).map(j => art[j]); chosen = Math.max(0, Math.min(i, S.items.length - 1)); S.pin = null; quiet(were); }, () => { rebuild(); sync(); goTo(S.view); refocus(); });
+}
+function syncItems() {
+  const box = $('count'), focused = box.contains(document.activeElement);
+  box.replaceChildren(...(many() ? S.items.map((t, i) => { const b = button(i, i + 1, () => choose(i)); b.setAttribute('aria-label', `Object ${i + 1}, ${KINDS[t.kind]}`); b.setAttribute('aria-pressed', i === chosen); return b; }) : []));
+  box.hidden = $('fewer').hidden = !many(); $('fewer').setAttribute('aria-label', `Remove object ${chosen + 1}`); $('add').hidden = S.items.length >= MOST; $('add').lastElementChild.hidden = many(); if (focused) box.children[chosen]?.focus({ preventScroll: true });
+}
+$('add').onclick = $('more').onclick = addItem; $('fewer').onclick = () => dropItem(chosen);
 $('match').onclick = () => { const v = longest(); if (v) change(() => S.secs = matchLength(v)); };
 $('clipPlay').onclick = () => { const v = longest(); if (!v) return; if (playing) { parked = v.currentTime; stop(); } else parked = parked === null ? v.currentTime : null; roll(); };
 $('clipAt').oninput = e => { const v = longest(); if (!v) return; stop(); scrubbing = true; videos().forEach(q => q.pause()); cue(Math.min(e.target.value * v.duration, v.duration - .05)); };
 $('clipAt').onchange = () => { scrubbing = false; if (parked !== null) parked = longest()?.currentTime ?? 0; roll(); };
-$('home').onclick = () => change(() => { S.at = []; S.pin = null; }, () => { place(); refocus(); });
+$('home').onclick = () => change(() => { S.items = S.items.map(t => ({ ...t, on: null, at: { ...ZERO } })); S.pin = null; }, () => { layout(); sync(); goTo(S.view); refocus(); });
 // Keep the move handles, and the ring that shows where focus is, on their objects.
 const spot = new THREE.Vector3(); let ringUntil = 0;
 function marks() {
-  const place = tab === 'place' && !playing; if (!place && !ringUntil && pins[0].hidden) return; const H = canvas.clientHeight; st.aim(live(), frame);
-  pins.forEach((b, i) => { const g = st.root.children[i]; b.hidden = !place || !g; if (b.hidden) return; const { low, deep } = st.stands.items[i].userData; spot.subVectors(ctl.object.position, g.position).setY(0).setLength(deep / 2).add(g.position); spot.y += low; spot.project(st.cam); spot.y -= 56 / H; b.style.transform = `translate(${clamp((spot.x + 1) / 2 * innerWidth, 26, innerWidth - 26)}px,${clamp((1 - spot.y) / 2 * H, 90, H - (sideways.matches ? 86 : 60))}px)`; b.setAttribute('aria-pressed', i === chosen); });
+  const place = (tab === 'place' || (tab === 'device' && many())) && !playing; if (!place && !ringUntil && pins[0].hidden) return; $('pins').className = tab === 'place' ? '' : 'nums'; const H = canvas.clientHeight; st.aim(live(), frame);
+  const taken = []; pins.forEach((b, i) => { const g = st.root.children[i]; b.hidden = !place || !g; if (b.hidden) return; const { low, deep } = st.stands.items[i].userData; spot.subVectors(ctl.object.position, g.position).setY(0).setLength(deep / 2).add(g.position); spot.y += low; spot.project(st.cam); spot.y -= 56 / H;
+    // Markers that would cover each other move apart sideways.
+    let x = clamp((spot.x + 1) / 2 * innerWidth, 26, innerWidth - 26); const y = clamp((1 - spot.y) / 2 * H, 90, H - (sideways.matches ? 86 : 60)), wide = tab === 'place' ? 46 : 32; for (const [tx, ty] of taken) if (Math.hypot(x - tx, y - ty) < wide) x = tx + Math.sqrt(wide * wide - (y - ty) ** 2) * (tx > innerWidth - 80 ? -1 : 1); taken.push([x, y]);
+    b.style.transform = `translate(${x}px,${y}px)${tab === 'place' ? '' : ' scale(.68)'}`; b.setAttribute('aria-pressed', i === chosen); });
   if (ringUntil) { spot.copy(focus).project(st.cam); $('ring').style.transform = `translate(${(spot.x + 1) / 2 * innerWidth}px,${(1 - spot.y) / 2 * H}px)`; if (performance.now() > ringUntil || playing) { ringUntil = 0; $('ring').hidden = true; } }
 }
 function focusOn(h) { stop(); remember(); focus.copy(h.point); S.pin = which(h.object); S.view = liveView(); $('ring').hidden = true; $('ring').hidden = false; ringUntil = performance.now() + 1600; if (S.soft === 'off') S.soft = 'depth'; sync(); }
-for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); if (id !== 'turn') $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
+for (const id of ['angle', 'mm', 'blur', 'secs']) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
 const TABS = { device: 'Object', print: 'Print', place: 'Place', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
 // The Print tab is only there for clothing. Sizes are real: metres on the garment's own pattern.
 function syncPrint() {
-  const on = isGarment(S.kind), p = S.print[S.side]; $('tabs').querySelector('[data-v=print]').hidden = !on; if (!on) { if (tab === 'print') show('device'); return; }
+  const on = isGarment(kind()), p = S.print[S.side]; $('tabs').querySelector('[data-v=print]').hidden = !on; if (!on) { if (tab === 'print') show('device'); return; }
   press($('side'), S.side); press($('spot'), Object.keys(SPOTS).find(k => ['x', 'y', 'w'].every(q => SPOTS[k][1][q] === p[q])) || ''); $('unprint').hidden = !prints[S.side];
   // A tall design runs out of cloth before it reaches the chosen width, so show the width it really prints at.
-  const own = printOf(S.side), most = own ? widest(S.kind, S.side, ratio(own)) : Infinity, w = Math.min(p.w, most); $('printW').max = Math.max(5, Math.min(44, Math.ceil(most * 100)));
+  const own = printOf(S.side), most = own ? widest(kind(), S.side, ratio(own)) : Infinity, w = Math.min(p.w, most); $('printW').max = Math.max(5, Math.min(44, Math.ceil(most * 100)));
   for (const [id, v, text] of [['printW', w * 100, `${Math.round(w * 100)} cm`], ['printY', p.y * 100, `${Math.round(p.y * 100)} cm`]]) { const e = $(id); e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); e.nextElementSibling.textContent = text; }
 }
 const setPrint = p => { S.print = { ...S.print, [S.side]: { ...S.print[S.side], ...p } }; };
 options($('side'), { front: 'Front', back: 'Back' }, v => { if (v !== S.side) change(() => { S.side = v; look(v); }); });
 options($('spot'), names(SPOTS), v => change(() => setPrint(SPOTS[v][1]), rebuild));
-for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); movePrints(st.root, S.kind, S.print); }; }
+for (const [id, q] of [['printW', 'w'], ['printY', 'y']]) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); $(id).oninput = e => { stop(); setPrint({ [q]: +e.target.value / 100 }); sync(); st.root.children.forEach(g => isGarment(g.userData.kind) && movePrints(g, g.userData.kind, S.print)); }; }
 $('unprint').onclick = () => { remember(); prints[S.side]?.pause?.(); prints[S.side] = null; stop(); sync(); rebuild(); };
-function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; if (k === 'motion') shots(); if (k === 'scene') showPart(); dirty(); }
+function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.dataset.v === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } for (const p of Object.keys(TABS)) $('pane-' + p).hidden = p !== k; if (k === 'motion') shots(); if (k === 'scene') showPart(); if (k === 'place') showPlace(); dirty(); }
 options($('tabs'), TABS, show); for (const b of $('tabs').children) { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'pane-' + b.dataset.v); }
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children].filter(b => !b.hidden), n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
 // Views saved for a hand-made camera move.
@@ -372,10 +476,10 @@ $('addShot').onclick = () => { change(() => S.shots = [...S.shots, { ...S.view }
 const file = $('file'), all = file.accept; 
 // iPhones and iPads don't know what a GLB is and grey it out, so there the 3D model picker shows every file.
 const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), GLB = apple ? '' : '.glb,model/gltf-binary';
-function openPicker(only) { file.accept = only ?? (S.kind === 'logo' ? '.svg,image/svg+xml' : S.kind === 'model' && !surface ? GLB : all); file.click(); }
+function openPicker(only) { file.accept = only ?? (kind() === 'logo' ? '.svg,image/svg+xml' : kind() === 'model' && !surface ? GLB : all); file.click(); }
 $('pick').onclick = () => openPicker(); file.onchange = () => { const f = [...file.files]; file.value = ''; if (f.length) addFiles(f); };
 let depth = 0; addEventListener('dragenter', e => { e.preventDefault(); depth++; $('drop').hidden = false; }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').hidden = true; } }); addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); depth = 0; $('drop').hidden = true; if (!busy) addFiles([...e.dataTransfer.files]); });
+addEventListener('drop', e => { e.preventDefault(); depth = 0; $('drop').hidden = true; if (!busy && !playing) { const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (h) choose(which(h.object)); } if (!busy) addFiles([...e.dataTransfer.files]); });
 addEventListener('paste', e => { if (!busy && e.clipboardData?.files.length) addFiles([...e.clipboardData.files]); });
 let before = null, down = [0, 0], halted = null;
 // Dragging during a film carries on from that moment. A tap just stops it and goes back to the chosen view.
@@ -387,7 +491,8 @@ canvas.addEventListener('click', e => {
   if (halted) { halted = null; return; }
   if (playing || tab === 'place' || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; const h = cast(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); if (!h) return;
   if (tab === 'scene' && part3 === 'focus') { focusOn(h); return; }
-  if (S.kind === 'model') { const list = [], src = []; st.root.traverse(o => o.isMesh && list.push(o)); model.traverse(o => o.isMesh && src.push(o)); surface = src[list.indexOf(h.object) % src.length]; sync(); say('Part selected. Now add your image.'); }
+  const i = which(h.object); choose(i);
+  if (kind() === 'model') { const list = [], src = []; st.root.children[i].traverse(o => o.isMesh && list.push(o)); model.traverse(o => o.isMesh && src.push(o)); surface = src[list.indexOf(h.object)]; sync(); say('Part selected. Now add your image.'); }
   else if (h.object.userData.screen) openPicker();
 });
 $('play').onclick = () => playing ? stop() : play();
@@ -481,23 +586,27 @@ async function makeFilm() {
 /* ---------- drafts ---------- */
 // Settings that came from storage: filled up with defaults and checked, or null when they can't be used.
 function accept(p) {
-  if (!(p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t)) return null;
-  p = { ...JSON.parse(FRESH), ...p }; if (!known(p.back)) p.back = '#f0f0f2'; if (p.stand !== 'auto' && !STANDS[p.stand]) p.stand = 'auto'; if (!POSES[p.pose]) p.pose = 'up'; if (!FOCUS[p.soft]) p.soft = 'depth'; return p;
+  if (!(p && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t)) return null;
+  // Drafts from before each object had its own settings: up to three of one kind, alike.
+  if (!p.items) { const { kind, count, fin, pose, at, ...others } = p, floats = p.stand === 'float' || (p.stand === 'auto' && !GROUNDED[kind]); p = { ...others, level: false, items: Array.from({ length: clamp(count || 1, 1, MOST) }, (_, i) => { const [x = 0, y = 0, z = 0, turn = 0] = at?.[i] || []; return newItem(kind, { fin: fin || {}, pose: pose || 'up', at: { ...ZERO, x, y: floats ? y : 0, z, turn } }); }) }; }
+  if (!Array.isArray(p.items) || !p.items.length || !p.items.every(t => KINDS[t?.kind])) return null;
+  p.items = tidy(p.items.slice(0, MOST).map(t => newItem(t.kind, { fin: t.fin || {}, pose: POSES[t.pose] ? t.pose : 'up', on: Number.isInteger(t.on) ? t.on : null, at: Object.fromEntries(Object.entries(ZERO).map(([k, v]) => [k, Number.isFinite(t.at?.[k]) ? t.at[k] : v])) })));
+  p = { ...JSON.parse(FRESH), ...p }; if (!known(p.back)) p.back = '#f0f0f2'; if (p.stand !== 'auto' && !STANDS[p.stand]) p.stand = 'auto'; if (!FOCUS[p.soft]) p.soft = 'depth'; return p;
 }
 const meshes = m => { const l = []; m?.traverse(o => o.isMesh && l.push(o)); return l; };
 // Everything needed to carry on later: the settings and every added file, also the ones not on show right now.
 function capture() {
   stop(); still(); const at = framed(), k = Math.min(1, 480 / Math.max(at[2], at[3])), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(at[2] * k)); c.height = Math.max(1, Math.round(at[3] * k)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, ...at, 0, 0, c.width, c.height);
   const pack1 = m => m ? { file: origin.get(m), video: m instanceof HTMLVideoElement } : null;
-  return { thumb: c.toDataURL('image/jpeg', .85), work: { p: pack(), art: art.map(pack1), front: pack1(prints.front), back: pack1(prints.back), ownPrints, logo: ownLogo ? origin.get(logoArt) : null, model: model && origin.get(model), skin: meshes(model).map((m, i) => m.userData.art ? { i, ...pack1(m.material.map.image) } : null).filter(Boolean) } };
+  return { thumb: c.toDataURL('image/jpeg', .85), work: { p: pack(), art: Array.from(art, pack1), front: pack1(prints.front), back: pack1(prints.back), ownPrints, logo: ownLogo ? origin.get(logoArt) : null, model: model && origin.get(model), skin: meshes(model).map((m, i) => m.userData.art ? { i, ...pack1(m.material.map.image) } : null).filter(Boolean) } };
 }
 // All files are read before anything changes, so a draft that can't be opened leaves the current work alone.
 async function openDraft(w, { id }) {
-  const p = accept(JSON.parse(w.p)), loaded = []; if (!p) throw new Error('settings');
+  const old = JSON.parse(w.p), p = accept(old), loaded = []; if (!p) throw new Error('settings');
   const load = async q => { if (!q) return null; const m = await (q.video ? loadVideo : loadImage)(q.file); origin.set(m, q.file); loaded.push(m); return m; };
   try {
-    await readyGarment(p.kind); const next = { p: JSON.stringify(p), art: [], ownPrints: w.ownPrints, ownLogo: !!w.logo, logoArt: parseLogo(w.logo ? await w.logo.text() : logoSVG), model: null, skin: [], draft: id };
-    if (w.logo) origin.set(next.logoArt, w.logo); for (const q of w.art) next.art.push(onWhite(await load(q))); next.front = await load(w.front); next.back = await load(w.back);
+    await Promise.all(p.items.map(t => readyGarment(t.kind))); const next = { p: JSON.stringify(p), art: [], ownPrints: w.ownPrints, ownLogo: !!w.logo, logoArt: parseLogo(w.logo ? await w.logo.text() : logoSVG), model: null, skin: [], draft: id, chosen: 0 };
+    if (w.logo) origin.set(next.logoArt, w.logo); for (const q of w.art) next.art.push(q ? onWhite(await load(q)) : undefined); if (!old.items && next.art.length) next.art = p.items.map((_, i) => next.art[i % next.art.length]); next.front = await load(w.front); next.back = await load(w.back);
     const parts = []; if (w.model) { next.model = (await new GLTFLoader().parseAsync(await w.model.arrayBuffer(), '')).scene; origin.set(next.model, w.model); const l = meshes(next.model); for (const q of w.skin) parts.push([l[q.i], onWhite(await load(q))]); }
     // Videos for objects that aren't on show keep playing, as they do when you switch objects yourself.
     stop(); parked = null; remember(); const was = skin; skin = []; parts.forEach(([m, x]) => dress(m, x)); next.skin = skin; skin = was; restore(next); shots();
@@ -523,12 +632,12 @@ function first(film) {
 async function start(saved) {
   try { localStorage.removeItem('motioncrate-look-2'); } catch {}
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
-  try { const p = typeof saved === 'string' && accept(JSON.parse(saved)); if (p) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
+  try { const p = typeof saved === 'string' && accept(JSON.parse(saved)); if (p) { Object.assign(S, p); S.items = S.items.map(t => t.kind === 'model' ? { ...t, kind: 'iphone' } : t); await Promise.all(S.items.map(t => readyGarment(t.kind))); } else saved = null; } catch { saved = null; S.items = [newItem('iphone')]; }
   show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left');
   // The opening film starts on its first picture, drawn before the loading screen goes, so the final view never shows first.
   const film = !calm && !saved; if (film) play(); first(film); $('loading').hidden = true;
   new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); last = performance.now(); requestAnimationFrame(tick);
   window.claude?.hot?.snapshot?.(pack);
 }
-window.mc = { S, st, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
+window.mc = { S, st, layout, choose, capture, openDraft, accept, videos, art: () => art, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start();
