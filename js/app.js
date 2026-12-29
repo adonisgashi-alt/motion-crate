@@ -273,7 +273,8 @@ function tick(now) {
   if (!hold) requestAnimationFrame(tick); if (!busy) player();
   const rolling = !playing && videos().some(v => !v.paused); pace.tick(now, !busy && !playing && !rolling && st.n >= 96); if (busy) { last = now; return; }
   const plan = pace.plan(wanted()); if (!pace.due(now, plan)) return;
-  const dt = clamp((now - last) / 1000, 0, .1); last = now;
+  // A stall doesn't make the film jump, but the time a slow device needs for each picture does count.
+  const dt = clamp((now - last) / 1000, 0, Math.max(.1, plan.every * pace.beat * .0015)); last = now;
   if (playing) {
     t += dt; if (t >= S.secs) { if (loops-- > 0) { t = 0; cue(0); } else { finish(); return; } }
     const u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
