@@ -33,7 +33,10 @@ export function drafts({ capture, open, current, forget, say }) {
   let working = false; const box = $('drafts'), note = s => { $('draftNote').textContent = s; };
   async function save(id) {
     if (working) return null; working = true; buttons();
-    try { const { thumb, work } = await capture(), d = (await named(), await write(id, thumb, work)); current(d.id); navigator.storage?.persist?.().catch(() => {}); return d; }
+    const from = current();
+    try { const { thumb, work } = await capture(), d = (await named(), await write(id, thumb, work)); 
+      // Undo may have gone back to other work while this was being stored. That work isn't this draft.
+      if (current() === from) current(d.id); navigator.storage?.persist?.().catch(() => {}); return d; }
     finally { working = false; buttons(); }
   }
   function buttons() { const on = !!current(); $('draftNew').hidden = !on; $('draftSave').textContent = on ? 'Save' : 'Save draft'; $('draftNew').disabled = $('draftSave').disabled = working; }

@@ -475,7 +475,8 @@ async function openDraft(w, { id }) {
     await readyGarment(p.kind); const next = { p: JSON.stringify(p), art: [], ownPrints: w.ownPrints, ownLogo: !!w.logo, logoArt: parseLogo(w.logo ? await w.logo.text() : logoSVG), model: null, skin: [], draft: id };
     if (w.logo) origin.set(next.logoArt, w.logo); for (const q of w.art) next.art.push(onWhite(await load(q))); next.front = await load(w.front); next.back = await load(w.back);
     const parts = []; if (w.model) { next.model = (await new GLTFLoader().parseAsync(await w.model.arrayBuffer(), '')).scene; origin.set(next.model, w.model); const l = meshes(next.model); for (const q of w.skin) parts.push([l[q.i], onWhite(await load(q))]); }
-    loaded.forEach(m => m.pause?.()); stop(); remember(); const was = skin; skin = []; parts.forEach(([m, x]) => dress(m, x)); next.skin = skin; skin = was; restore(next); shots();
+    // Videos for objects that aren't on show keep playing, as they do when you switch objects yourself.
+    stop(); remember(); const was = skin; skin = []; parts.forEach(([m, x]) => dress(m, x)); next.skin = skin; skin = was; restore(next); shots();
   } catch (e) { loaded.forEach(m => m.pause?.()); throw e; }
 }
 // Undo steps remember which draft they belong to, so going back past an opened draft never saves over it.
