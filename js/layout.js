@@ -25,9 +25,28 @@ export function pair(items, i) {
 // Stands objects back up when what they leaned on has gone, moved flat, or can't hold them.
 export function tidy(items) { return items.map((t, i) => t.on === null || (t.on !== i && LEANS[t.kind] && holds(items[t.on])) ? t : { ...t, on: null, at: { ...ZERO, size: t.at.size } }); }
 
-const turned = (tilt, turn, roll) => new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, turn, roll, 'YXZ')), D = Math.PI / 180, ray = new THREE.Raycaster(), back = new THREE.Vector3(0, 0, -1);
+const turned = (tilt, turn, roll) => new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, turn, roll, 'YXZ')), D = Math.PI / 180;
 // The angle that rests naturally on this object: a little further back than the object itself.
 export const against = host => -((host.kind === 'macbook' ? 17.2 : Math.max(0, -POSES[host.pose][1] - host.at.tilt)) + (host.kind === 'macbook' ? 7 : 11));
+// How far forward an object reaches at each spot [x, y], or -Infinity where there is nothing. One pass over its triangles
+// answers for all spots, which is many times quicker than a ray for each, and quick enough to follow a slider.
+function front(g, spots) {
+  const out = spots.map(() => -Infinity), e = 1e-9, x0 = Math.min(...spots.map(p => p[0])), x1 = Math.max(...spots.map(p => p[0])), y0 = Math.min(...spots.map(p => p[1])), y1 = Math.max(...spots.map(p => p[1])), v = new THREE.Vector3(), box = new THREE.Box3();
+  g.traverse(o => {
+    if (!o.isMesh) return; box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); if (box.max.x < x0 || box.min.x > x1 || box.max.y < y0 || box.min.y > y1) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count, w = new Float64Array(P.count * 3), sides = [o.material].flat()[0].side, flip = o.matrixWorld.determinant() < 0 ? -1 : 1;
+    for (let i = 0; i < P.count; i++) v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).toArray(w, i * 3);
+    for (let i = 0; i < n; i += 3) {
+      const a = 3 * (I ? I.getX(i) : i), b = 3 * (I ? I.getX(i + 1) : i + 1), c = 3 * (I ? I.getX(i + 2) : i + 2), ax = w[a], ay = w[a + 1], bx = w[b], by = w[b + 1], cx = w[c], cy = w[c + 1];
+      if ((ax < x0 && bx < x0 && cx < x0) || (ax > x1 && bx > x1 && cx > x1) || (ay < y0 && by < y0 && cy < y0) || (ay > y1 && by > y1 && cy > y1)) continue;
+      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(area) < 1e-14 || (sides !== THREE.DoubleSide && area * flip * (sides === THREE.BackSide ? -1 : 1) < 0)) continue;
+      for (let k = 0; k < spots.length; k++) {
+        const [x, y] = spots[k], p = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area; if (p < -e) continue; const q = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area; if (q < -e || p + q > 1 + e) continue;
+        const z = p * w[a + 2] + q * w[b + 2] + (1 - p - q) * w[c + 2]; if (z > out[k]) out[k] = z;
+      }
+    }
+  }); return out;
+}
 // Slides an object back until it touches. a leans on h, both as { g, cloud, k, base, now }. Returns its place relative to h.
 // x runs from -1 to 1 along what it leans on.
 export function rest(a, h, { x, turn, tilt, roll }) {
@@ -38,7 +57,7 @@ export function rest(a, h, { x, turn, tilt, roll }) {
   const g = h.g; // A laptop carries what stands on it, so it is measured level. local is then turned along with it.
   const own = g.quaternion.clone(); if (deck !== null) g.quaternion.identity(); g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh && !o.geometry.boundingBox) o.geometry.computeBoundingBox(); });
   let z = -Infinity; const at = new THREE.Vector3(x * reach - (b.min.x + b.max.x) / 2, y0 - b.min.y, 0);
-  for (const p of near.values()) { ray.set(new THREE.Vector3(p.x + at.x, p.y + at.y + .004, 40), back); const hit = ray.intersectObject(g, true)[0]; if (hit) z = Math.max(z, hit.point.z - p.z); }
+  const spots = [...near.values()].map(p => [p.x + at.x, p.y + at.y + .004, p.z]), tops = front(g, spots); spots.forEach((p, i) => { if (tops[i] > -Infinity) z = Math.max(z, tops[i] - p[2]); });
   g.quaternion.copy(own); g.updateMatrixWorld(true); const local = new THREE.Matrix4().compose(at.setZ((z > -Infinity ? z : h.now.max.z - b.min.z) + .003), q, new THREE.Vector3(1, 1, 1));
   if (deck !== null) local.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(own)); return { local, box: b.translate(at), reach };
 }

@@ -8,6 +8,7 @@ import { build, parseLogo, FINISHES } from './objects.js';
 import { isGarment, readyGarment, printTexture, movePrints, SPOTS, widest } from './garments.js';
 import { MOST, ZERO, newItem, scales, pair, tidy, against, rest } from './layout.js';
 import { drafts } from './drafts.js';
+import { Pace } from './pace.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -47,7 +48,7 @@ const finishOf = (i = chosen) => { const { kind: k, fin } = S.items[i]; return F
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 178 * D; ctl.zoomSpeed = .7;
 let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, skin = [], size = 2, rise = 1, hinted = false, frame = { hf: 1, x: 0, y: 0 }, tab = 'device', part3 = 'back', part4 = 'stand';
-let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0, draft = null;
+let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], hold = false, loops = 0, draft = null;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
 
@@ -252,7 +253,12 @@ function refocus() {
 function look(k) { S.preset = k; S.pin = null; goTo(presetView(k)); refocus(); }
 
 /* ---------- drawing ---------- */
-function dirty() { st.n = 0; }
+const pace = new Pace();
+function dirty() { st.n = 0; pace.touch(); }
+// Waits for the graphics chip by reading back one pixel of the picture being built up, which depends on every render in it.
+function drained() { const g = st.r.getContext(); st.r.setRenderTarget(st.sum); g.readPixels(0, 0, 1, 1, g.RGBA, g.FLOAT, new Float32Array(4)); }
+// A strong lens blur needs more renders to look smooth.
+const wanted = () => S.soft === 'depth' && S.blur > 30 ? 5 : 3;
 // The canvas fills the window. The exported frame sits in the clear space between the header and the dock.
 // On a phone held sideways the dock stands on the right, so the clear space is to its left.
 const sideways = matchMedia('(max-height:500px) and (min-width:560px)');
@@ -265,26 +271,29 @@ function fit() {
 let last = performance.now();
 function tick(now) {
   if (!hold) requestAnimationFrame(tick); if (!busy) player();
-  const dt = clamp((now - last) / 1000, 0, .1); last = now; if (busy) return;
+  const rolling = !playing && videos().some(v => !v.paused); pace.tick(now, !busy && !playing && !rolling && st.n >= 96); if (busy) { last = now; return; }
+  const plan = pace.plan(wanted()); if (!pace.due(now, plan)) return;
+  const dt = clamp((now - last) / 1000, 0, .1); last = now;
   if (playing) {
-    t += dt; age += dt; if (t >= S.secs) { if (loops-- > 0) { t = 0; cue(0); } else { finish(); return; } }
-    // How many renders fit in a frame is settled early on. Changing it later shows as a flicker once the camera slows down.
-    const fit = clamp(Math.floor(13 / cost), 1, 10); if (!pace || age < .6) pace = fit; else if (fit < pace / 2) pace = fit;
-    const n = pace, t0 = performance.now(), u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
-    for (let i = 0; i < n; i++) st.sample(i); st.present(); peek(); marks(); meter(t0, n, dt); $('play').style.setProperty('--t', u * 100 + '%');
+    t += dt; if (t >= S.secs) { if (loops-- > 0) { t = 0; cue(0); } else { finish(); return; } }
+    const u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
+    for (let i = 0; i < plan.n; i++) st.sample(i); st.present(); peek(); marks(); pace.drew(now, plan, true); $('play').style.setProperty('--t', u * 100 + '%');
   } else {
-    marks(); if (videos().some(v => !v.paused)) { dirty(); settle = 0; }
-    if (st.n < 96) { pose(); st.aim(live(), frame); const t0 = performance.now(), n = st.n ? 2 : clamp(Math.floor(10 / cost), 1, 6); for (let i = 0; i < n; i++) st.sample(st.n);
-      // After a film the last frame stays up until the still picture is as smooth.
-      if (st.n >= settle) { settle = 0; st.present(); peek(); } if (st.n < 90) meter(t0, n, dt); }
+    marks(); if (rolling) { st.n = 0; settle = 0; }
+    if (st.n < 96) {
+      const moving = rolling || now - pace.changed < 120; pose(); st.aim(live(), frame); const draw = n => { for (let i = 0; i < n; i++) st.sample(st.n); };
+      if (pace.ready && (rolling || st.n > 5)) pace.measure(pace.cost > 8 ? 1 : 3, draw, drained); else draw(plan.n);
+      // After a film or a drag the last frame stays up until the still picture is as smooth.
+      if (st.n >= settle || now > settleBy) { settle = 0; st.present(); peek(); } pace.drew(now, plan, moving);
+    }
   }
 }
-// Rough cost of one render in ms, from how long whole frames take. Keeps slow machines responsive.
-function meter(t0, n, dt) { const cpu = (performance.now() - t0) / n, wall = dt * 1000 > 24 ? dt * 1000 / n : 0; cost += (clamp(Math.max(cpu, wall), 1, 60) - cost) * .12; }
 function icon(on) { $('playIcon').setAttribute('d', on ? 'M7 7h10v10H7z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', on ? 'Stop film' : 'Play film'); }
-let pace = 0, age = 0, settle = 0;
-function play(n = 0) { cue(0); videos().forEach(v => v.play().catch(() => {})); playing = frames(); t = age = pace = settle = 0; loops = n; icon(true); }
-function finish() { stop(); settle = 24; }
+let settle = 0, settleBy = 0;
+// Keeps the picture on screen until its replacement has this many renders, but never for long.
+function keepUp(n) { settle = n; settleBy = performance.now() + 500; }
+function play(n = 0) { cue(0); videos().forEach(v => v.play().catch(() => {})); playing = frames(); t = settle = 0; loops = n; icon(true); }
+function finish() { stop(); keepUp(24); }
 function stop() { settle = 0; if (!playing) return; playing = false; if (parked !== null) { roll(); cue(parked); } dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
 
 /* ---------- state ---------- */
@@ -484,8 +493,8 @@ addEventListener('paste', e => { if (!busy && e.clipboardData?.files.length) add
 let before = null, down = [0, 0], halted = null;
 // Dragging during a film carries on from that moment. A tap just stops it and goes back to the chosen view.
 ctl.addEventListener('start', () => { halted = null; if (playing) { const v = filmView(playing, t / S.secs), keep = S.view; stop(); goTo(v); S.view = halted = keep; } before = snap(); });
-ctl.addEventListener('change', () => { if (lock) return; if (before) remember(before); before = null; S.preset = ''; press($('angles'), ''); S.view = liveView(); dirty(); });
-ctl.addEventListener('end', () => { if (halted && before) goTo(halted); refocus(); });
+ctl.addEventListener('change', () => { if (lock) return; if (before) remember(before); before = null; S.preset = ''; press($('angles'), ''); S.view = liveView(); settle = 0; dirty(); });
+ctl.addEventListener('end', () => { if (halted && before) goTo(halted); refocus(); keepUp(24); });
 canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 canvas.addEventListener('click', e => {
   if (halted) { halted = null; return; }
@@ -625,9 +634,10 @@ canvas.addEventListener('webglcontextrestored', () => { st.renew(); sync(); rebu
 // The first render prepares the graphics and is slow. The ones after it show how fast this device draws, so the film starts at full quality.
 function first(film) {
   if (film) { pose(0, true); st.aim(viewOf(filmView(playing, 0)), frame); } else { pose(); st.aim(live(), frame); }
-  const g = st.r.getContext(), done = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); st.sample(0); st.present(); done();
-  const t0 = performance.now(); for (let i = 1; i < 9; i++) st.sample(i); st.present(); done(); cost = clamp((performance.now() - t0) / 8, 1, 60); marks();
+  st.sample(0); st.present(); pace.measure(8, n => { for (let i = 1; i <= n; i++) st.sample(i); }, drained); st.present(); marks();
 }
+// The screen's beat, from a few empty ticks while the loading screen is still up.
+const listen = () => Promise.race([wait(400), new Promise(done => { let i = 0; const step = now => { pace.tick(now, true); if (++i < 16) requestAnimationFrame(step); else done(); }; requestAnimationFrame(step); })]);
 // Every load starts from the defaults. saved is only given when the page is swapped for a newer version while open.
 async function start(saved) {
   try { localStorage.removeItem('motioncrate-look-2'); } catch {}
@@ -635,9 +645,9 @@ async function start(saved) {
   try { const p = typeof saved === 'string' && accept(JSON.parse(saved)); if (p) { Object.assign(S, p); S.items = S.items.map(t => t.kind === 'model' ? { ...t, kind: 'iphone' } : t); await Promise.all(S.items.map(t => readyGarment(t.kind))); } else saved = null; } catch { saved = null; S.items = [newItem('iphone')]; }
   show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left');
   // The opening film starts on its first picture, drawn before the loading screen goes, so the final view never shows first.
-  const film = !calm && !saved; if (film) play(); first(film); $('loading').hidden = true;
+  const film = !calm && !saved; if (film) play(); first(film); await listen(); $('loading').hidden = true;
   new ResizeObserver(() => { if (!busy) { fit(); dirty(); } }).observe(document.body); last = performance.now(); requestAnimationFrame(tick);
   window.claude?.hot?.snapshot?.(pack);
 }
-window.mc = { S, st, layout, choose, capture, openDraft, accept, videos, art: () => art, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
+window.mc = { S, st, pace, layout, choose, capture, openDraft, accept, videos, art: () => art, ctl, pose, look, marks, refocus, frames, filmView, viewOf, live, presetView, hold: v => hold = v, frame: () => frame, stop, goTo, rebuild, sync, fit, show, shots, addFiles, build, FINISHES, sampleFor, texture, readyGarment, prints, THREE };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start();
