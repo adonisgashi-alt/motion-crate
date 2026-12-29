@@ -85,7 +85,7 @@ function place() {
   st.reach(far > .4 || size > 3.4); pose(); dirty();
 }
 // The uploaded videos on show now: on a model's parts, or on the screens.
-function videos() { const on = []; if (S.kind === 'logo') return on; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
+function videos() { const on = []; if (S.kind === 'logo') return on; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art.slice(0, S.count)); return on.filter(v => v.videoWidth); }
 const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const W = im.width || 1600, H = im.height || 1200, k = Math.min(f.type.includes('svg') ? 2400 / Math.max(W, H) : 1, 4096 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, W * k); c.height = Math.max(1, H * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c); }; im.onerror = no; im.src = u; });
 // Moves a video to a moment and waits until that picture is there. Recordings made in a browser only learn their length this way.
 const seek = (v, t) => new Promise(r => { const done = () => { clearTimeout(late); v.removeEventListener('seeked', done); r(); }, late = setTimeout(done, 5000); v.addEventListener('seeked', done); v.currentTime = t; });
