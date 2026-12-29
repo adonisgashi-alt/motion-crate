@@ -2,7 +2,7 @@
 
 A 3D mockup and motion studio that runs in the browser. Put your own image or video on a device, print it on a T-shirt, sweatshirt or hoodie, or bring your own SVG logo or GLB model, choose a backdrop, what it stands on and a camera move, then export an image or an MP4.
 
-Files you add stay in your browser. Nothing is uploaded, and they are gone after a reload, which also puts every setting back to its default.
+Files you add stay in your browser and nothing is uploaded. A reload puts everything back to its default. To keep your work, save it as a draft: drafts hold every setting and added file, stay in that browser on that device, and open from the Drafts button. Ctrl or Cmd + S saves too.
 
 ## Run it
 
@@ -25,6 +25,7 @@ Vercel publishes `main` to [motioncrate.dev](https://motioncrate.dev). It serves
 | `index.html` | Page layout and library versions |
 | `style.css` | Interface design |
 | `js/app.js` | Controls, adding files, camera moves, export |
+| `js/drafts.js` | Saving, listing, renaming and deleting drafts |
 | `js/studio.js` | Rendering, light, shadows, focus blur |
 | `js/backdrop.js` | Solid and gradient backdrops, and the glossy floor |
 | `js/stands.js` | Floors, blocks and discs, poses, contact shadows |
