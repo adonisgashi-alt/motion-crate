@@ -140,7 +140,7 @@ function macbook(tex, f) {
   L.add(mesh(slab(w, lh, ld, 12, .6, 1.6), body, 0, lh / 2)); L.add(mesh(face(w - 1.8, lh - 1.8, 11.1), glass(), 0, lh / 2, ld / 2 + .05, false));
   const sw = 302.4, sh = 198.6, s = screen(sw, sh, [8, 8, 1.2, 1.2], tex, ld / 2 + .14); s.position.y = lh - 4.2 - sh / 2; L.add(s);
   L.add(mesh(face(15.5, 4.6, 2.3), flat('#000'), 0, lh - 4.2 - 4.4, ld / 2 + .2, false));
-  G.add(L); const R = finish(G, 128, w, 290); G.position.y = -.74; G.position.z = .1; R.floor = -.74 - (t / 2 + 1.2) / 128; return R;
+  G.add(L); const R = finish(G, 128, w, 290); G.position.y = -.74; G.position.z = .1; R.deck = -.74 + (top + 1.33) / 128; return R;
 }
 function imac(tex, f) {
   const G = new THREE.Group(), w = 547, h = 383, d = 11.5, back = alu(f.dot, .4), chin = alu(f.chin, .42), up = 461 / 2 - h / 2;
@@ -161,7 +161,7 @@ function imac(tex, f) {
   const q = 76 / (hy - fy - 9), lean = Math.atan2(hz - bz, hy - fy - 9), C = new THREE.Group(); C.add(mesh(face(27, 49, 13.5), chin, 0, 0, 0, false)); C.add(mesh(face(25.6, 47.6, 12.8), ink(new THREE.Color(f.dot).multiplyScalar(.5), .6), 0, 0, .06, false));
   C.add(at(lathe([[8, 0], [8, 1.2], [7.4, 1.5], [6, 1.5], [5.8, .4], [0, .4]], ink('#4b4d52', .35, 1)), 0, 3, .1)); C.add(at(lathe([[3, 0], [3, 1.6], [0, 1.8]], ink('#17181a', .4, .6)), 0, 3, .4));
   C.position.set(0, hy + (fy + 9 - hy) * q, hz + (bz - hz) * q - 2.72); C.rotation.set(lean, Math.PI, 0); G.add(C);
-  G.position.z = .06; const R = finish(G, 240, w, 461); R.floor = -461 / 2 / 240; return R;
+  G.position.z = .06; return finish(G, 240, w, 461);
 }
 function watch(tex, f) {
   const G = new THREE.Group(), w = 40, h = 46, d = 8.4, r = 12.6, body = alu(f.dot, .3), rubber = matte(f.band, .62);
