@@ -82,7 +82,8 @@
     <div class="chips scroll" id="move"></div>
     <div id="own" hidden><div id="shots" class="scroll"></div><button id="addShot" type="button">Add this view</button></div>
     <p class="note" id="moveNote"></p>
-    <div class="turnRow"><label class="slide" for="secs"><span>Length</span><input id="secs" type="range" min="2" max="15" step="0.5"><output></output></label><button id="match" type="button" hidden>Match video</button></div>
+    <div class="turnRow" id="lengthRow"><label class="slide" for="secs"><span>Length</span><input id="secs" type="range" min="2" max="15" step="0.5"><output></output></label><button id="match" type="button" hidden>Match video</button><button id="auto" type="button" hidden>Auto pace</button></div>
+    <div class="turnRow" id="legRow" hidden><label class="slide" for="leg"><span id="legName"></span><input id="leg" type="range" min="0.2" max="8" step="0.1"><output></output></label><button id="total" type="button"></button></div>
   </div>
   <nav>
     <div id="tabs" role="tablist"></div>

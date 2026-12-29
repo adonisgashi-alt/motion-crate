@@ -9,7 +9,7 @@ import { isGarment, readyGarment, printTexture, movePrints, SPOTS, widest } from
 import { MOST, ZERO, newItem, scales, pair, tidy, against, rest } from './layout.js';
 import { drafts } from './drafts.js';
 import { Pace } from './pace.js';
-import { glide, path } from './path.js';
+import { glide, path, times, reach } from './path.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -218,9 +218,18 @@ function frames() {
 }
 const cr = (a, b, c, d, u) => .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u);
 const ways = new WeakMap();
+// Your own film either paces itself, or every view holds the seconds it takes to get there from the one before.
+const timed = (F = S.shots) => F.length > 1 && F.slice(1).every(v => v.secs > 0), tenth = x => Math.round(x * 10) / 10;
+// The seconds of every stretch in whole tenths that add up to the length of the film.
+function legs(F = S.shots) { let d = 0; const T = (timed(F) ? F.map((v, i) => d += i ? v.secs : 0) : times(F, S.secs)).map(x => Math.round(x * 10)); return T.slice(1).map((x, i) => (x - T[i]) / 10); }
+function setLegs(list) { S.shots = S.shots.map((v, i) => i ? { ...v, secs: list[i - 1] } : v); S.secs = tenth(list.reduce((a, b) => a + b, 0)); }
+// Changing the length stretches or squeezes all of them alike. They are counted from where the drag began, so nothing drifts.
+let base = null;
+function setLength(secs) { if (timed()) { base ??= S.shots.slice(1).map(v => v.secs); const k = secs / base.reduce((a, b) => a + b, 0); S.shots = S.shots.map((v, i) => i ? { ...v, secs: base[i - 1] * k } : v); } S.secs = secs; }
+const bare = ({ th, ph, z, t, f }) => ({ th, ph, z, t, f });
 function filmView(F, u) {
   const n = F.length; if (n === 1) return F[0];
-  if (S.move === 'own') { if (!ways.has(F)) ways.set(F, path(F)); return ways.get(F)(glide(u, S.secs)); }
+  if (S.move === 'own') { const own = timed(F); if (!ways.has(F)) ways.set(F, path(F, own && F.slice(1).map(v => v.secs))); return ways.get(F)(own ? u : glide(u, S.secs)); }
   u = clamp(u, 0, 1); const e = u * u * u * (u * (6 * u - 15) + 10), x = e * (n - 1), i = Math.min(n - 2, Math.floor(x)), k = x - i;
   // Extend past both ends so a two-view move stays a straight, even glide.
   const get = (p, j) => { const v = m => j === undefined ? F[m][p] : F[m][p][j], b = v(i), c = v(i + 1); return cr(i ? v(i - 1) : 2 * b - c, b, c, i + 2 < n ? v(i + 2) : 2 * c - b, k); };
@@ -300,7 +309,7 @@ function play(n = 0) { cue(0); videos().forEach(v => v.play().catch(() => {})); 
 function finish() {
   const end = S.move === 'own' && playing.at(-1), at = v => JSON.stringify([v.th, v.ph, v.z, v.t, v.f]); stop();
   // Your own film stays on its last view instead of jumping to where you were. Undo goes back there.
-  if (end && at(end) !== at(S.view)) { remember(); S.preset = ''; press($('angles'), ''); goTo({ ...end }); } keepUp(24);
+  if (end && at(end) !== at(S.view)) { remember(); S.preset = ''; press($('angles'), ''); goTo(bare(end)); } keepUp(24);
 }
 function stop() { settle = 0; if (!playing) return; playing = false; if (parked !== null) { roll(); cue(parked); } dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
 
@@ -323,7 +332,7 @@ function sync() {
   press($('things'), kind()); syncItems(); press($('backdrop'), S.back); press($('grads'), S.back); $('mix').hidden = S.back !== 'g:own'; $('grads').querySelector('[data-v="g:own"] i').style.background = swatch('g:own', S.mix); [...$('mix').querySelectorAll('input')].forEach((i, k) => { i.value = S.mix[k]; i.previousElementSibling.style.background = S.mix[k]; });
   press($('stands'), standOf());  press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
   const fs = FINISHES[kind()], cur = finishOf(); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf()) change(() => setFinish(k), rebuild); }))); if (isGarment(kind())) $('finish').append(anyColour(cur[0] === '#' ? cur : '#7a5cff', cur[0] === '#', c => { setFinish(c); $('finishName').textContent = 'Your colour'; rebuild(); }, sync)); press($('finish'), cur); $('finishName').textContent = fs[cur]?.name || 'Your colour'; syncPrint();
-  roll(); const clip = longest(), fits = clip && matchLength(clip); $('match').hidden = !clip || S.secs === fits; $('secs').max = Math.max(15, S.secs, fits || 0);
+  roll(); const clip = longest(), fits = clip && matchLength(clip); $('match').hidden = !clip || S.secs === fits; $('secs').max = Math.max(15, S.secs, fits || 0); $('secs').min = Math.min(2, S.secs); timing();
   for (const id of ['angle', 'mm', 'blur', 'secs']) { const e = $(id), v = S[id]; e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); } $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
   const has = kind() === 'logo' ? ownLogo : kind() === 'model' ? !!model : isGarment(kind()) ? !!prints[S.side] : !!art[chosen]; $('pick').dataset.has = has;
@@ -447,7 +456,7 @@ function syncItems() {
   box.hidden = $('fewer').hidden = !many(); $('fewer').setAttribute('aria-label', `Remove object ${chosen + 1}`); $('add').hidden = S.items.length >= MOST; $('add').lastElementChild.hidden = many(); if (focused) box.children[chosen]?.focus({ preventScroll: true });
 }
 $('add').onclick = $('more').onclick = addItem; $('fewer').onclick = () => dropItem(chosen);
-$('match').onclick = () => { const v = longest(); if (v) change(() => S.secs = matchLength(v)); };
+$('match').onclick = () => { const v = longest(); base = null; if (v) change(() => setLength(matchLength(v))); };
 $('clipPlay').onclick = () => { const v = longest(); if (!v) return; if (playing) { parked = v.currentTime; stop(); } else parked = parked === null ? v.currentTime : null; roll(); };
 $('clipAt').oninput = e => { const v = longest(); if (!v) return; stop(); scrubbing = true; videos().forEach(q => q.pause()); cue(Math.min(e.target.value * v.duration, v.duration - .05)); };
 $('clipAt').onchange = () => { scrubbing = false; if (parked !== null) parked = longest()?.currentTime ?? 0; roll(); };
@@ -463,7 +472,7 @@ function marks() {
   if (ringUntil) { spot.copy(focus).project(st.cam); $('ring').style.transform = `translate(${(spot.x + 1) / 2 * innerWidth}px,${(1 - spot.y) / 2 * H}px)`; if (performance.now() > ringUntil || playing) { ringUntil = 0; $('ring').hidden = true; } }
 }
 function focusOn(h) { stop(); remember(); focus.copy(h.point); S.pin = which(h.object); S.view = liveView(); $('ring').hidden = true; $('ring').hidden = false; ringUntil = performance.now() + 1600; if (S.soft === 'off') S.soft = 'depth'; sync(); }
-for (const id of ['angle', 'mm', 'blur', 'secs']) { $(id).addEventListener('pointerdown', () => remember()); $(id).addEventListener('keydown', () => remember()); $(id).oninput = e => { stop(); S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
+for (const id of ['angle', 'mm', 'blur', 'secs']) { for (const e of ['pointerdown', 'keydown']) $(id).addEventListener(e, () => { base = null; remember(); }); $(id).oninput = e => { stop(); if (id === 'secs') setLength(+e.target.value); else S[id] = +e.target.value; sync(); if (id === 'mm') goTo(S.view); }; }
 const TABS = { device: 'Object', print: 'Print', place: 'Place', scene: 'Scene', camera: 'Camera', motion: 'Motion' };
 // The Print tab is only there for clothing. Sizes are real: metres on the garment's own pattern.
 function syncPrint() {
@@ -482,12 +491,29 @@ function show(k) { tab = k; for (const b of $('tabs').children) { const on = b.d
 options($('tabs'), TABS, show); for (const b of $('tabs').children) { b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'pane-' + b.dataset.v); }
 $('tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...$('tabs').children].filter(b => !b.hidden), n = l[(l.findIndex(b => b.dataset.v === tab) + d + l.length) % l.length]; show(n.dataset.v); n.focus(); };
 // Views saved for a hand-made camera move.
+// leg: the stretch being timed, counted from 1, or 0 for the length of the whole film.
+let leg = 0;
+function timing() {
+  const own = S.move === 'own', list = own ? legs() : []; if (leg > list.length) leg = 0;
+  $('lengthRow').hidden = !!leg; $('legRow').hidden = !leg; $('auto').hidden = !(own && timed());
+  document.querySelectorAll('#shots .leg').forEach((b, i) => { if (i >= list.length) return; const on = leg === i + 1; b.firstChild.textContent = list[i] + ' s'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `View ${i + 1} to ${i + 2}, ${list[i]} seconds`); });
+  if (!leg) return; const e = $('leg'), x = list[leg - 1]; e.max = Math.max(8, x); e.value = x; e.style.setProperty('--p', (x - e.min) / (e.max - e.min) * 100 + '%'); e.nextElementSibling.textContent = x + ' s'; $('legName').textContent = `View ${leg} to ${leg + 1}`; $('total').textContent = `Total ${S.secs} s`;
+}
+function pickLeg(i) { leg = leg === i ? 0 : i; sync(); }
+for (const e of ['pointerdown', 'keydown']) $('leg').addEventListener(e, () => remember());
+// The others keep their seconds, so the film gets longer or shorter by what you change here.
+$('leg').oninput = e => { stop(); const list = legs().map(x => Math.max(.2, x)); list[leg - 1] = +e.target.value; setLegs(list); sync(); };
+$('total').onclick = () => { leg = 0; sync(); $('secs').focus({ preventScroll: true }); };
+$('auto').onclick = () => change(() => S.shots = S.shots.map(({ secs, ...v }) => v), shots);
 function shots() {
   if (S.move !== 'own') return; const a = FORMATS[S.format][1], w = Math.round(104 * a), W = st.w, H = st.h; if (!busy && S.shots.length) { st.size(w * 2, 208); pose(); for (const v of S.shots) { st.aim(viewOf(v)); for (let i = 0; i < 6; i++) st.sample(i); st.present(); const c = v.img = document.createElement('canvas'); c.width = w; c.height = 104; c.getContext('2d').drawImage(canvas, 0, 0, w, 104); } st.size(W, H); st.aim(live(), frame); for (let i = 0; i < 12; i++) st.sample(i); st.present(); }
-  $('shots').replaceChildren(...S.shots.map((v, i) => { const d = document.createElement('div'), b = document.createElement('button'), x = document.createElement('button'), m = document.createElement('b'); d.className = 'shot'; b.type = x.type = 'button'; b.setAttribute('aria-label', `Go to view ${i + 1}`); if (v.img) b.append(v.img); b.onclick = () => { stop(); goTo(v); }; m.textContent = '×'; x.className = 'del'; x.append(m); x.setAttribute('aria-label', `Remove view ${i + 1}`); x.onclick = () => { change(() => S.shots = S.shots.filter(q => q !== v), shots); }; d.append(b, x); return d; }));
+  $('shots').replaceChildren(...S.shots.map((v, i) => { const d = document.createElement('div'), b = document.createElement('button'), x = document.createElement('button'), m = document.createElement('b'); d.className = 'shot'; b.type = x.type = 'button'; b.setAttribute('aria-label', `Go to view ${i + 1}`); if (v.img) b.append(v.img); b.onclick = () => { stop(); goTo(v); }; m.textContent = '×'; x.className = 'del'; x.append(m); x.setAttribute('aria-label', `Remove view ${i + 1}`); x.onclick = () => change(() => { const own = timed(), list = S.shots.filter((_, j) => j !== i); S.shots = list; leg = 0; if (own && list.length > 1) S.secs = tenth(list.slice(1).reduce((a, q) => a + q.secs, 0)); }, shots); d.append(b, x);
+    if (i) { const s = document.createElement('button'); s.type = 'button'; s.className = 'leg'; s.append(document.createElement('span')); s.onclick = () => pickLeg(i); d.append(s); } return d; }));
+  // Tall films have narrow pictures, so they stand further apart to leave room for the seconds.
+  const space = Math.max(8, 50 - 52 * a) + 'px'; $('shots').style.gap = space; $('shots').style.setProperty('--gap', space); timing();
   $('shots').hidden = !S.shots.length; $('addShot').disabled = S.shots.length > 7; $('addShot').textContent = S.shots.length ? 'Add this view' : 'Start with this view';
 }
-$('addShot').onclick = () => { change(() => S.shots = [...S.shots, { ...S.view }], shots); if (S.shots.length === 1) say('Now drag to another angle and add it too.'); };
+$('addShot').onclick = () => { change(() => { const v = bare(S.view); if (timed()) { v.secs = tenth(clamp(reach(S.shots, S.secs, v), .5, 4)); S.secs = tenth(S.secs + v.secs); } S.shots = [...S.shots, v]; }, shots); if (S.shots.length === 1) say('Now drag to another angle and add it too.'); };
 
 /* ---------- input ---------- */
 const file = $('file'), all = file.accept; 
