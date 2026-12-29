@@ -85,10 +85,25 @@ function place() {
   st.reach(far > .4 || size > 3.4); pose(); dirty();
 }
 // The uploaded videos on show now: on a model's parts, or on the screens.
-function videos() { const on = []; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
+function videos() { const on = []; if (S.kind === 'logo') return on; if (S.kind === 'model') model?.traverse(o => o.userData.art && on.push(o.material.map.image)); else if (isGarment(S.kind)) on.push(...Object.values(prints).filter(Boolean)); else on.push(...art); return on.filter(v => v.videoWidth); }
 const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const W = im.width || 1600, H = im.height || 1200, k = Math.min(f.type.includes('svg') ? 2400 / Math.max(W, H) : 1, 4096 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, W * k); c.height = Math.max(1, H * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c); }; im.onerror = no; im.src = u; });
+// Moves a video to a moment and waits until that picture is there. Recordings made in a browser only learn their length this way.
+const seek = (v, t) => new Promise(r => { const done = () => { clearTimeout(late); v.removeEventListener('seeked', done); r(); }, late = setTimeout(done, 5000); v.addEventListener('seeked', done); v.currentTime = t; });
+// Send the videos' current pictures to the screens. A paused video doesn't announce a new picture by itself.
+function fresh() { const all = t => { if (t?.isVideoTexture) t.needsUpdate = true; }; st.root.traverse(o => { if (!o.isMesh) return; for (const m of [o.material].flat()) { all(m.map); all(m.emissiveMap); m.userData.prints?.forEach(all); } }); dirty(); }
+// The player under the scene. parked is the moment you paused at. A film always plays the videos from their start, as the export does, then goes back to it.
+let parked = null, scrubbing = false;
+const longest = () => videos().reduce((a, v) => !a || v.duration > a.duration ? v : a, null);
+const cue = t => videos().forEach(v => v.currentTime = t % (v.duration || 1));
+function roll() { if (busy || playing || scrubbing) return; videos().forEach(v => { if (parked !== null) v.pause(); else if (v.paused) v.play().catch(() => {}); }); }
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function player() {
+  const v = longest(); if ($('clip').hidden !== !v) $('clip').hidden = !v; if (!v) return; const e = $('clipAt'), on = parked === null || !!playing;
+  if (!scrubbing) e.value = v.currentTime / v.duration; e.style.setProperty('--p', e.value * 100 + '%'); const now = clock(e.value * v.duration); if ($('clipTime').textContent !== now) { $('clipTime').textContent = now; e.setAttribute('aria-valuetext', `${now} of ${clock(v.duration)}`); }
+  if ($('clipPlay').dataset.on !== String(on)) { $('clipPlay').dataset.on = on; $('clipPlay').setAttribute('aria-label', on ? 'Pause your video' : 'Play your video'); $('clipIcon').setAttribute('d', on ? 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z' : 'M8 5v14l11-7z'); }
+}
 // iPhones only load a video's pictures once it is told to play, so that comes first.
-const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'), late = setTimeout(no, 20000); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.onloadeddata = () => { clearTimeout(late); ok(v); }; v.onerror = () => { clearTimeout(late); no(); }; v.src = URL.createObjectURL(f); v.play().catch(() => {}); });
+const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'), late = setTimeout(no, 20000); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.addEventListener('seeked', fresh); v.onloadeddata = async () => { clearTimeout(late); v.onloadeddata = null; if (!isFinite(v.duration)) { await seek(v, 1e7); await seek(v, 0); } ok(v); }; v.onerror = () => { clearTimeout(late); no(); }; v.src = URL.createObjectURL(f); v.play().catch(() => {}); });
 // Screens and panels have no see-through parts, so a cut-out logo gets white behind it instead of black.
 const onWhite = s => { if (s instanceof HTMLCanvasElement) { const g = s.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, s.width, s.height); } return s; };
 async function addFiles(files) {
@@ -102,7 +117,7 @@ async function addFiles(files) {
     } catch { say(n.endsWith('.glb') ? "Couldn't open that model. Export it as a GLB without Draco compression." : svg ? "Couldn't find filled shapes in that SVG. Convert text and strokes to outlines first." : `Couldn't open ${f.name}. Try a JPG, PNG or MP4.`); }
   }
   if (!media.length && !newModel && !newLogo) return;
-  stop(); if (media.length) $('toast').hidden = true; remember();
+  stop(); if (media.length) { $('toast').hidden = true; parked = null; } remember();
   if (newModel) { model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = newModel; surface = null; skin = []; }
   if (newLogo) { logoArt = newLogo; ownLogo = true; }
   if (media.length && S.kind === 'model' && kind === 'model' && surface) {
@@ -115,6 +130,7 @@ async function addFiles(files) {
   }
   if (kind !== S.kind) { S.kind = kind; if (kind === 'model') { S.count = 1; say('Tap any part of your model, then add an image to it.'); } }
   sync(); rebuild(); goTo(S.view); refocus();
+  const v = longest(); if (v && media.includes(v) && v.duration > S.secs + .5) say(`Your video is ${Math.round(v.duration)} seconds and the film is ${S.secs}. To show more of it, open Motion and tap Match video.`);
 }
 
 /* ---------- camera ---------- */
@@ -188,10 +204,10 @@ function fit() {
 }
 let last = performance.now();
 function tick(now) {
-  if (!hold) requestAnimationFrame(tick);
+  if (!hold) requestAnimationFrame(tick); if (!busy) player();
   const dt = Math.min(.1, (now - last) / 1000); last = now; if (busy) return;
   if (playing) {
-    t += dt; age += dt; if (t >= S.secs) { if (loops-- > 0) t = 0; else { finish(); return; } }
+    t += dt; age += dt; if (t >= S.secs) { if (loops-- > 0) { t = 0; cue(0); } else { finish(); return; } }
     // How many renders fit in a frame is settled early on. Changing it later shows as a flicker once the camera slows down.
     const fit = clamp(Math.floor(13 / cost), 1, 10); if (!pace || age < .6) pace = fit; else if (fit < pace / 2) pace = fit;
     const n = pace, t0 = performance.now(), u = t / S.secs; pose(u, true); st.aim(viewOf(filmView(playing, u)), frame);
@@ -207,9 +223,9 @@ function tick(now) {
 function meter(t0, n, dt) { const cpu = (performance.now() - t0) / n, wall = dt * 1000 > 24 ? dt * 1000 / n : 0; cost += (clamp(Math.max(cpu, wall), 1, 60) - cost) * .12; }
 function icon(on) { $('playIcon').setAttribute('d', on ? 'M7 7h10v10H7z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', on ? 'Stop film' : 'Play film'); }
 let pace = 0, age = 0, settle = 0;
-function play(n = 0) { playing = frames(); t = age = pace = settle = 0; loops = n; icon(true); }
+function play(n = 0) { cue(0); videos().forEach(v => v.play().catch(() => {})); playing = frames(); t = age = pace = settle = 0; loops = n; icon(true); }
 function finish() { stop(); settle = 24; }
-function stop() { settle = 0; if (!playing) return; playing = false; dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
+function stop() { settle = 0; if (!playing) return; playing = false; if (parked !== null) { roll(); cue(parked); } dirty(); $('play').style.setProperty('--t', '0%'); icon(false); }
 
 /* ---------- state ---------- */
 const pack = () => JSON.stringify({ ...S, shots: S.shots.map(({ img, ...v }) => v) });
@@ -220,7 +236,7 @@ function remember(s = snap()) { if (!same(past.at(-1), s)) past.push(s); if (pas
 function restore(s) {
   const were = videos(); [...skin].reverse().forEach(({ mesh, was, had }) => { mesh.material = was; mesh.userData.art = had; }); s.skin.forEach(({ mesh, now }) => { mesh.material = now; mesh.userData.art = true; });
   Object.assign(S, JSON.parse(s.p)); if (model !== s.model) surface = null; ({ art, ownPrints, logoArt, ownLogo, model, skin } = s); Object.assign(prints, { front: s.front, back: s.back }); const now = videos();
-  were.forEach(v => now.includes(v) || v.pause()); now.forEach(v => v.play().catch(() => {})); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots();
+  were.forEach(v => now.includes(v) || v.pause()); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots();
 }
 const press = (box, v) => { for (const b of box.children) if (b.dataset.v !== undefined) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
 function sync() {
@@ -230,13 +246,16 @@ function sync() {
   press($('things'), S.kind); press($('count'), S.count); press($('backdrop'), S.back); press($('grads'), S.back); $('mix').hidden = S.back !== 'g:own'; $('grads').querySelector('[data-v="g:own"] i').style.background = swatch('g:own', S.mix); [...$('mix').querySelectorAll('input')].forEach((i, k) => { i.value = S.mix[k]; i.previousElementSibling.style.background = S.mix[k]; });
   press($('stands'), standOf()); press($('poses'), S.pose); $('poses').hidden = !!oneWay(); press($('soft'), S.soft); $('blurRow').hidden = S.soft === 'off'; $('blurNote').hidden = S.soft !== 'off'; press($('mood'), S.mood); press($('angles'), S.preset); press($('move'), S.move); document.querySelectorAll('[data-set=format]').forEach(b => press(b, S.format));
   const fs = FINISHES[S.kind], cur = finishOf(S.kind); $('finish').replaceChildren(...Object.entries(fs).map(([k, f]) => dot(k, f.name, f.dot, () => { if (k !== finishOf(S.kind)) change(() => S.fin = { ...S.fin, [S.kind]: k }, rebuild); }))); if (isGarment(S.kind)) $('finish').append(anyColour(cur[0] === '#' ? cur : '#7a5cff', cur[0] === '#', c => { S.fin = { ...S.fin, [S.kind]: c }; $('finishName').textContent = 'Your colour'; rebuild(); }, sync)); press($('finish'), cur); $('finishName').textContent = fs[cur]?.name || 'Your colour'; syncPrint();
+  roll(); const clip = longest(), fits = clip && matchLength(clip); $('match').hidden = !clip || S.secs === fits; $('secs').max = Math.max(15, S.secs, fits || 0);
   $('count').hidden = S.kind === 'model';
   for (const id of ['angle', 'mm', 'blur', 'secs', 'turn']) { const e = $(id), v = id === 'turn' ? S.at[chosen]?.[3] || 0 : S[id]; e.value = v; e.style.setProperty('--p', (v - e.min) / (e.max - e.min) * 100 + '%'); } $('home').disabled = !S.at.some(a => a?.some(v => v)); $('secs').nextElementSibling.textContent = S.secs + ' s'; $('mm').setAttribute('aria-valuetext', S.mm + ' millimetres');
   const own = S.move === 'own'; $('own').hidden = !own; $('moveNote').hidden = own; $('moveNote').textContent = MOVES[S.move][1];
   const has = S.kind === 'logo' ? ownLogo : S.kind === 'model' ? !!model : isGarment(S.kind) ? !!prints[S.side] : art.length > 0; $('pick').dataset.has = has;
-  $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : has ? 'Change design' : 'Add your design';
+  $('pick').textContent = S.kind === 'logo' ? (has ? 'Change logo' : 'Add your logo') : S.kind === 'model' ? (surface ? 'Add an image to this part' : 'Change model') : isGarment(S.kind) ? `${has ? 'Change' : 'Add'} ${S.side} design` : !has ? 'Add image or video' : art.some(a => a.videoWidth) ? 'Change video' : 'Change image or video';
   dirty();
 }
+// How long the film is when it shows the whole video, within reason.
+const matchLength = v => clamp(Math.floor(v.duration * 10) / 10, 2, 60);
 function change(edit, after) { stop(); $('toast').hidden = true; const f = document.activeElement?.dataset?.v; remember(); edit(); sync(); after?.(); if (f && !document.activeElement?.dataset?.v) $('finish').querySelector(`[data-v="${f}"]`)?.focus({ preventScroll: true }); }
 
 /* ---------- controls ---------- */
@@ -300,6 +319,10 @@ addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y; if (!grab.moved && Math.hypot(dx, dy) < 4) return; if (!grab.moved) { grab.moved = true; remember(grab.before); } grab.x = e.clientX; grab.y = e.clientY; shift(grab.i, travel(st.root.children[grab.i], dx, dy)); });
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (!grab || e.pointerId !== grab.id) return; if (grab.moved) refocus(); grab = null; sync(); });
 $('turn').oninput = e => { stop(); shift(chosen, [0, 0, 0]); S.at[chosen][3] = +e.target.value; place(); sync(); }; $('turn').onchange = refocus;
+$('match').onclick = () => { const v = longest(); if (v) change(() => S.secs = matchLength(v)); };
+$('clipPlay').onclick = () => { const v = longest(); if (!v) return; if (playing) { parked = v.currentTime; stop(); } else parked = parked === null ? v.currentTime : null; roll(); };
+$('clipAt').oninput = e => { const v = longest(); if (!v) return; stop(); scrubbing = true; videos().forEach(q => q.pause()); cue(Math.min(e.target.value * v.duration, v.duration - .05)); };
+$('clipAt').onchange = () => { scrubbing = false; if (parked !== null) parked = longest()?.currentTime ?? 0; roll(); };
 $('home').onclick = () => change(() => { S.at = []; S.pin = null; }, () => { place(); refocus(); });
 // Keep the move handles, and the ring that shows where focus is, on their objects.
 const spot = new THREE.Vector3(); let ringUntil = 0;
@@ -386,10 +409,10 @@ function uncover() { fit(); goTo(S.view); still(); const c = $('cover'); c.hidde
 // Videos stand still while an export draws, then carry on.
 let held = [], awake = null;
 const intact = () => { if (st.r.getContext().isContextLost()) throw new Error('graphics reset'); };
-async function begin(title) { stop(); cover(); held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false;
+async function begin(title) { stop(); cover(); held = videos().filter(v => !v.paused); held.forEach(v => v.pause()); $('outTitle').textContent = title; $('bar').value = 0; $('busyText').textContent = ''; part('outBusy'); busy = true; cancelled = false; await Promise.all(videos().filter(v => v.seeking).map(v => seek(v, v.currentTime))); fresh();
   // Keep the screen on, because a phone that goes to sleep stops drawing.
   navigator.wakeLock?.request('screen').then(l => busy ? awake = l : l.release()).catch(() => {}); await wait(30); }
-function end() { busy = false; awake?.release().catch(() => {}); awake = null; held.forEach(v => v.play().catch(() => {})); held = []; uncover(); }
+function end() { busy = false; awake?.release().catch(() => {}); awake = null; held.forEach(v => v.play().catch(() => {})); held = []; if (parked !== null) cue(parked); uncover(); }
 // Phones save through their share sheet, which only opens from a tap.
 const shares = f => matchMedia('(pointer:coarse)').matches && !!navigator.canShare?.({ files: [f] });
 async function save(blob, name) {
@@ -430,7 +453,8 @@ async function makeFilm() {
     st.size(w, h); // Strong blur needs more renders to look smooth.
     const N = window.mcSamples || (S.soft === 'depth' ? 28 + Math.round(S.blur * .9) : 28), F = frames(), began = performance.now(), vids = videos();
     for (let i = 0; i < total && !cancelled; i++) {
-      await Promise.all(vids.map(v => new Promise(r => { const to = setTimeout(r, 1500); v.onseeked = () => { clearTimeout(to); r(); }; v.currentTime = (i / fps) % (v.duration || 1); })));
+      // The middle of the picture's time, because its exact start can round down to the picture before.
+      await Promise.all(vids.map(v => seek(v, ((i + .5) / fps) % (v.duration || 1)))); fresh();
       // Spread the renders over half the frame's time: natural motion blur.
       for (let k = 0; k < N; k++) { const u = clamp((i + .5 * (k / N)) / total, 0, 1); pose(u, true); st.aim(viewOf(filmView(F, u))); st.sample(k, true); }
       intact(); st.present(); const fr = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) }); enc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close(); if (fail) throw fail;
