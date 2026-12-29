@@ -6,6 +6,7 @@ import { SOLIDS, GRADIENTS, isGradient, known, colourAt, swatch } from './backdr
 import { Stands, STANDS, POSES } from './stands.js';
 import { build, parseLogo, FINISHES } from './objects.js';
 import { isGarment, readyGarment, printTexture, movePrints, SPOTS, widest } from './garments.js';
+import { drafts } from './drafts.js';
 import { phoneArt, padArt, watchArt, wideArt, printArt, logoSVG } from './art.js';
 
 const $ = id => document.getElementById(id), D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
@@ -29,6 +30,7 @@ const MOVES = {
   own: ['Your own', '', null],
 };
 const S = { kind: 'iphone', fin: {}, count: 1, back: '#f0f0f2', mix: ['#5b7ff0', '#ff9fb0', '#ffd9a0'], stand: 'auto', pose: 'up', at: [], soft: 'depth', pin: null, mood: 'studio', angle: 0, mm: 60, blur: 14, move: 'reveal', format: innerWidth < innerHeight ? '4:5' : '16:9', secs: 6, view: null, preset: 'left', shots: [], side: 'front', print: { front: { ...SPOTS.centre[1] }, back: { ...SPOTS.large[1] } } };
+const FRESH = JSON.stringify(S);
 // Laptops and desktops stand on the floor until told otherwise. Everything else floats.
 const standOf = () => S.stand === 'auto' ? GROUNDED[S.kind] ? 'floor' : 'float' : S.stand;
 // Laptops, desktops and clothing only make sense upright.
@@ -39,7 +41,7 @@ const finishOf = k => FINISHES[k][S.fin[k]] || (isGarment(k) && S.fin[k]?.[0] ==
 const canvas = $('view'), st = new Studio(canvas), ctl = new OrbitControls(new THREE.PerspectiveCamera(), canvas);
 ctl.enableDamping = false; ctl.maxPolarAngle = 178 * D; ctl.zoomSpeed = .7;
 let art = [], prints = {}, samples = {}, ownPrints = false, logoArt = parseLogo(logoSVG), ownLogo = false, model = null, surface = null, skin = [], size = 2, rise = 1, hinted = false, frame = { hf: 1, x: 0, y: 0 }, tab = 'device', part3 = 'back', chosen = 0;
-let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0;
+let focus = new THREE.Vector3(), lock = false, playing = false, t = 0, busy = false, cancelled = false, past = [], cost = 16, hold = false, loops = 0, draft = null;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let toastT; function say(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4800); }
 
@@ -91,14 +93,22 @@ const loadImage = f => new Promise((ok, no) => { const im = new Image(), u = URL
 const loadVideo = f => new Promise((ok, no) => { const v = document.createElement('video'), late = setTimeout(no, 20000); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto' }); v.onloadeddata = () => { clearTimeout(late); ok(v); }; v.onerror = () => { clearTimeout(late); no(); }; v.src = URL.createObjectURL(f); v.play().catch(() => {}); });
 // Screens and panels have no see-through parts, so a cut-out logo gets white behind it instead of black.
 const onWhite = s => { if (s instanceof HTMLCanvasElement) { const g = s.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, s.width, s.height); } return s; };
+// Every added file keeps a copy of its original, which is what a draft saves. Copying matters: once a file on
+// disk is exported again, the browser can no longer read the one that was added. Very large ones aren't copied.
+const origin = new WeakMap(), copy = async f => f.size < 3e8 ? new Blob([await f.arrayBuffer()], { type: f.type }) : f;
+const keep = async (f, made) => { origin.set(made, await copy(f).catch(() => f)); return made; };
+// Puts an image or video on one part of a 3D model.
+function dress(mesh, media) {
+  const x = texture(media); x.flipY = false; const now = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); skin = [...skin, { mesh, was: mesh.material, had: !!mesh.userData.art, now }]; mesh.material = now; mesh.userData.art = true;
+}
 async function addFiles(files) {
   const media = []; let kind = S.kind, newModel, newLogo;
   for (const f of files) {
     const n = f.name.toLowerCase(), svg = n.endsWith('.svg') || f.type === 'image/svg+xml';
     try {
-      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = next; kind = 'model'; }
-      else if (svg && S.kind === 'logo') newLogo = parseLogo(await f.text());
-      else media.push(f.type.startsWith('video/') || n.endsWith('.mov') ? await loadVideo(f) : await loadImage(f));
+      if (n.endsWith('.glb')) { const buf = await f.arrayBuffer(), next = (await new GLTFLoader().parseAsync(buf, '')).scene; newModel = await keep(f, next); kind = 'model'; }
+      else if (svg && S.kind === 'logo') newLogo = await keep(f, parseLogo(await f.text()));
+      else media.push(await keep(f, f.type.startsWith('video/') || n.endsWith('.mov') ? await loadVideo(f) : await loadImage(f)));
     } catch { say(n.endsWith('.glb') ? "Couldn't open that model. Export it as a GLB without Draco compression." : svg ? "Couldn't find filled shapes in that SVG. Convert text and strokes to outlines first." : `Couldn't open ${f.name}. Try a JPG, PNG or MP4.`); }
   }
   if (!media.length && !newModel && !newLogo) return;
@@ -106,7 +116,7 @@ async function addFiles(files) {
   if (newModel) { model?.traverse(o => o.userData.art && o.material.map.image.pause?.()); model = newModel; surface = null; skin = []; }
   if (newLogo) { logoArt = newLogo; ownLogo = true; }
   if (media.length && S.kind === 'model' && kind === 'model' && surface) {
-    if (surface.userData.art) surface.material.map.image.pause?.(); const x = texture(onWhite(media[0])); x.flipY = false; const now = new THREE.MeshPhysicalMaterial({ map: x, roughness: .45, side: THREE.DoubleSide }); skin = [...skin, { mesh: surface, was: surface.material, had: !!surface.userData.art, now }]; surface.material = now; surface.userData.art = true;
+    if (surface.userData.art) surface.material.map.image.pause?.(); dress(surface, onWhite(media[0]));
   } else if (media.length && isGarment(kind)) {
     // Two files at once fill the front and the back.
     const sides = media.length > 1 ? ['front', 'back'] : [S.side]; sides.forEach((s, i) => { prints[s]?.pause?.(); prints[s] = media[i]; }); ownPrints = true;
@@ -214,12 +224,12 @@ function stop() { settle = 0; if (!playing) return; playing = false; dirty(); $(
 /* ---------- state ---------- */
 const pack = () => JSON.stringify({ ...S, shots: S.shots.map(({ img, ...v }) => v) });
 // Undo keeps the settings together with the files that were on show.
-const snap = () => ({ p: pack(), art, front: prints.front, back: prints.back, ownPrints, logoArt, ownLogo, model, skin });
+const snap = () => ({ p: pack(), art, front: prints.front, back: prints.back, ownPrints, logoArt, ownLogo, model, skin, draft });
 const same = (a, b) => !!a && Object.keys(b).every(k => a[k] === b[k]);
 function remember(s = snap()) { if (!same(past.at(-1), s)) past.push(s); if (past.length > 60) past.shift(); $('undo').disabled = false; }
 function restore(s) {
   const were = videos(); [...skin].reverse().forEach(({ mesh, was, had }) => { mesh.material = was; mesh.userData.art = had; }); s.skin.forEach(({ mesh, now }) => { mesh.material = now; mesh.userData.art = true; });
-  Object.assign(S, JSON.parse(s.p)); if (model !== s.model) surface = null; ({ art, ownPrints, logoArt, ownLogo, model, skin } = s); Object.assign(prints, { front: s.front, back: s.back }); const now = videos();
+  Object.assign(S, JSON.parse(s.p)); if (model !== s.model) surface = null; ({ art, ownPrints, logoArt, ownLogo, model, skin, draft } = s); Object.assign(prints, { front: s.front, back: s.back }); const now = videos();
   were.forEach(v => now.includes(v) || v.pause()); now.forEach(v => v.play().catch(() => {})); if (S.kind === 'model' && !model) S.kind = 'iphone'; if (!isGarment(S.kind) && tab === 'print') show('device'); sync(); rebuild(); fit(); goTo(S.view); shots();
 }
 const press = (box, v) => { for (const b of box.children) if (b.dataset.v !== undefined) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
@@ -360,7 +370,7 @@ canvas.addEventListener('click', e => {
 $('play').onclick = () => playing ? stop() : play();
 // Steps that changed nothing, such as tapping the option already chosen, are skipped.
 $('undo').onclick = () => { const now = snap(); let s = past.pop(); while (same(s, now)) s = past.pop(); if (s) { stop(); restore(s); } $('undo').disabled = !past.length; };
-addEventListener('keydown', e => { if ($('out').open) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } else if (e.code === 'Space' && !/BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); $('play').click(); } });
+addEventListener('keydown', e => { if (document.querySelector('dialog[open]')) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); } else if (e.code === 'Space' && !/BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); $('play').click(); } });
 
 /* ---------- export ---------- */
 const O = { what: 'video', res: '1080' }; let url;
@@ -372,9 +382,11 @@ $('export').onclick = () => { stop(); $('outTitle').textContent = 'Export'; $('o
 // The preview in the export window: a live copy of the framed area, playing the film or holding the still picture.
 const showing = () => $('out').open && !$('outSet').hidden;
 function rehearse() { if (!showing()) return; stop(); if (O.what === 'video' && !calm) play(Infinity); else dirty(); }
+// Where the exported frame sits on the canvas, in its own pixels: left, top, width, height.
+function framed() { const W = innerWidth, H = canvas.clientHeight, h = frame.hf * H, w = h * frame.a, k = canvas.width / W; return [((1 + frame.x) * W - w) / 2 * k, ((1 - frame.y) * H - h) / 2 * k, w * k, h * k]; }
 function peek() {
-  if (busy || !showing()) return; const c = $('peek'), W = innerWidth, H = canvas.clientHeight, h = frame.hf * H, w = h * frame.a, k = canvas.width / W, cw = Math.round(w * k), ch = Math.round(h * k);
-  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } c.getContext('2d').drawImage(canvas, ((1 + frame.x) * W - w) / 2 * k, ((1 - frame.y) * H - h) / 2 * k, w * k, h * k, 0, 0, cw, ch);
+  if (busy || !showing()) return; const c = $('peek'), at = framed(), cw = Math.round(at[2]), ch = Math.round(at[3]);
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } c.getContext('2d').drawImage(canvas, ...at, 0, 0, cw, ch);
 }
 $('outClose').onclick = () => { if (busy) cancelled = true; else $('out').close(); };
 $('out').addEventListener('cancel', e => { if (busy) { e.preventDefault(); cancelled = true; } });
@@ -442,6 +454,38 @@ async function makeFilm() {
   if (enc && enc.state !== 'closed') enc.close(); end();
 }
 
+/* ---------- drafts ---------- */
+// Settings that came from storage: filled up with defaults and checked, or null when they can't be used.
+function accept(p) {
+  if (!(p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t)) return null;
+  p = { ...JSON.parse(FRESH), ...p }; if (!known(p.back)) p.back = '#f0f0f2'; if (p.stand !== 'auto' && !STANDS[p.stand]) p.stand = 'auto'; if (!POSES[p.pose]) p.pose = 'up'; if (!FOCUS[p.soft]) p.soft = 'depth'; return p;
+}
+const meshes = m => { const l = []; m?.traverse(o => o.isMesh && l.push(o)); return l; };
+// Everything needed to carry on later: the settings and every added file, also the ones not on show right now.
+function capture() {
+  stop(); still(); const at = framed(), k = Math.min(1, 480 / Math.max(at[2], at[3])), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(at[2] * k)); c.height = Math.max(1, Math.round(at[3] * k)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, ...at, 0, 0, c.width, c.height);
+  const pack1 = m => m ? { file: origin.get(m), video: m instanceof HTMLVideoElement } : null;
+  return { thumb: c.toDataURL('image/jpeg', .85), work: { p: pack(), art: art.map(pack1), front: pack1(prints.front), back: pack1(prints.back), ownPrints, logo: ownLogo ? origin.get(logoArt) : null, model: model && origin.get(model), skin: meshes(model).map((m, i) => m.userData.art ? { i, ...pack1(m.material.map.image) } : null).filter(Boolean) } };
+}
+// All files are read before anything changes, so a draft that can't be opened leaves the current work alone.
+async function openDraft(w, { id }) {
+  const p = accept(JSON.parse(w.p)), loaded = []; if (!p) throw new Error('settings');
+  const load = async q => { if (!q) return null; const m = await (q.video ? loadVideo : loadImage)(q.file); origin.set(m, q.file); loaded.push(m); return m; };
+  try {
+    await readyGarment(p.kind); const next = { p: JSON.stringify(p), art: [], ownPrints: w.ownPrints, ownLogo: !!w.logo, logoArt: parseLogo(w.logo ? await w.logo.text() : logoSVG), model: null, skin: [], draft: id };
+    if (w.logo) origin.set(next.logoArt, w.logo); for (const q of w.art) next.art.push(onWhite(await load(q))); next.front = await load(w.front); next.back = await load(w.back);
+    const parts = []; if (w.model) { next.model = (await new GLTFLoader().parseAsync(await w.model.arrayBuffer(), '')).scene; origin.set(next.model, w.model); const l = meshes(next.model); for (const q of w.skin) parts.push([l[q.i], onWhite(await load(q))]); }
+    // Videos for objects that aren't on show keep playing, as they do when you switch objects yourself.
+    stop(); remember(); const was = skin; skin = []; parts.forEach(([m, x]) => dress(m, x)); next.skin = skin; skin = was; restore(next); shots();
+  } catch (e) { loaded.forEach(m => m.pause?.()); throw e; }
+}
+// Undo steps remember which draft they belong to, so going back past an opened draft never saves over it.
+const shelf = drafts({ capture, open: openDraft, say,
+  current(id) { if (id !== undefined) { const was = draft; for (let i = past.length - 1; i >= 0 && past[i].draft === was; i--) past[i].draft = id; draft = id; } return draft; },
+  forget(id) { if (draft === id) draft = null; past.forEach(s => { if (s.draft === id) s.draft = null; }); } });
+$('draftsOpen').onclick = () => { stop(); shelf.show(); };
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!busy && !e.repeat && $('loading').hidden && !document.querySelector('dialog[open]')) shelf.quick(); } });
+
 /* ---------- start ---------- */
 // Phones sometimes take the graphics memory back while the page is in the background. Light and objects are made again.
 canvas.addEventListener('webglcontextrestored', () => { st.renew(); sync(); rebuild(); shots(); dirty(); });
@@ -455,7 +499,7 @@ function first(film) {
 async function start(saved) {
   try { localStorage.removeItem('motioncrate-look-2'); } catch {}
   await Promise.race([Promise.all(['700 40px Inter', '500 40px Inter'].map(f => document.fonts.load(f))).catch(() => {}), wait(2000)]);
-  try { const p = typeof saved === 'string' && JSON.parse(saved); if (p && KINDS[p.kind] && MOODS[p.mood] && FORMATS[p.format] && MOVES[p.move] && p.view?.t) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); if (!known(S.back)) S.back = '#f0f0f2'; if (S.stand !== 'auto' && !STANDS[S.stand]) S.stand = 'auto'; if (!POSES[S.pose]) S.pose = 'up'; if (!FOCUS[S.soft]) S.soft = 'depth'; } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
+  try { const p = typeof saved === 'string' && accept(JSON.parse(saved)); if (p) { Object.assign(S, p); if (S.kind === 'model') S.kind = 'iphone'; await readyGarment(S.kind); } else saved = null; } catch { saved = null; if (isGarment(S.kind)) S.kind = 'iphone'; }
   show('device'); sync(); rebuild(); fit(); if (S.view) goTo(S.view); else look('left');
   // The opening film starts on its first picture, drawn before the loading screen goes, so the final view never shows first.
   const film = !calm && !saved; if (film) play(); first(film); $('loading').hidden = true;
