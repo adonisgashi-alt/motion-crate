@@ -501,8 +501,8 @@ function timing() {
 }
 function pickLeg(i) { leg = leg === i ? 0 : i; sync(); }
 for (const e of ['pointerdown', 'keydown']) $('leg').addEventListener(e, () => remember());
-// The others keep their seconds, so the film gets longer or shorter by what you change here.
-$('leg').oninput = e => { stop(); const list = legs().map(x => Math.max(.2, x)); list[leg - 1] = +e.target.value; setLegs(list); sync(); };
+// The others keep the seconds they show, so the film gets longer or shorter by what you change here.
+$('leg').oninput = e => { stop(); const own = timed(), list = legs().map((x, i) => x || (own ? S.shots[i + 1].secs : .2)); list[leg - 1] = +e.target.value; setLegs(list); sync(); };
 $('total').onclick = () => { leg = 0; sync(); $('secs').focus({ preventScroll: true }); };
 $('auto').onclick = () => change(() => S.shots = S.shots.map(({ secs, ...v }) => v), shots);
 function shots() {
